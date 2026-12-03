@@ -1,0 +1,28 @@
+name: raheem_electronics
+description: "Raheem Electronics"
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  file_picker: ^13.4.1
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  path: ^1.9.1
+  path_provider: ^2.1.6
+  pdf: ^3.13.1
+  printing: ^5.15.1
+  shared_preferences: ^2.5.6
+  sqlite3: ^3.9.2
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/raheem_logo.png

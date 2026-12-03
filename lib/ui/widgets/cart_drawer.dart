@@ -1,0 +1,1251 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/formatters.dart';
+import '../../state/shop_controller.dart';
+import '../shortcuts/app_shortcuts.dart';
+import '../theme/app_theme.dart';
+import 'customer_dialogs.dart';
+import 'khata_dialogs.dart';
+import 'product_badges.dart';
+import 'product_image.dart';
+import 'receipt_preview_dialog.dart';
+
+class CartIconButton extends StatelessWidget {
+  const CartIconButton({
+    super.key,
+    required this.itemCount,
+    this.totalAmount = 0,
+    required this.onPressed,
+  });
+
+  final int itemCount;
+  final double totalAmount;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return FilledButton.tonalIcon(
+      onPressed: onPressed,
+      style: FilledButton.styleFrom(
+        backgroundColor:
+            itemCount > 0 ? AppTheme.primaryLight : const Color(0xFFF1F5F9),
+        foregroundColor:
+            itemCount > 0 ? AppTheme.primary : AppTheme.textPrimary,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        side: BorderSide(
+          color: itemCount > 0
+              ? AppTheme.primary.withValues(alpha: 0.35)
+              : AppTheme.borderSubtle,
+        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+      icon: Badge(
+        isLabelVisible: itemCount > 0,
+        label: Text('$itemCount'),
+        backgroundColor: AppTheme.primary,
+        child: const Icon(Icons.shopping_cart_outlined, size: 20),
+      ),
+      label: Text(
+        itemCount > 0 ? 'Cart • ${formatCurrency(totalAmount)}' : 'Cart',
+        style: const TextStyle(fontWeight: FontWeight.w700),
+      ),
+    );
+  }
+}
+
+class CartDrawer extends StatefulWidget {
+  const CartDrawer({
+    super.key,
+    required this.controller,
+    this.shortcutDispatcher,
+  });
+
+  final ShopController controller;
+  final ShortcutDispatcher? shortcutDispatcher;
+
+  @override
+  State<CartDrawer> createState() => _CartDrawerState();
+}
+
+class _CartDrawerState extends State<CartDrawer> {
+  bool _isSubmitting = false;
+  bool _printBillAfterSale = true;
+  late final TextEditingController _discountController;
+  late final TextEditingController _cashController;
+  String _lastSyncedSessionKey = '';
+  String _lastSyncedPrintSessionKey = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _discountController = TextEditingController();
+    _cashController = TextEditingController();
+    _syncControllersWithActiveCart();
+    widget.shortcutDispatcher?.register(this, {
+      ShortcutAction.checkout: _tryCheckoutFromShortcut,
+    });
+  }
+
+  @override
+  void dispose() {
+    widget.shortcutDispatcher?.unregister(this);
+    _discountController.dispose();
+    _cashController.dispose();
+    super.dispose();
+  }
+
+  void _tryCheckoutFromShortcut() {
+    final activeCart = widget.controller.activeCart;
+    if (_isSubmitting || activeCart == null || activeCart.items.isEmpty) {
+      return;
+    }
+    if (activeCart.isKhataSale && activeCart.khataAccount == null) {
+      return;
+    }
+    _handleCheckout();
+  }
+
+  void _syncControllersWithActiveCart() {
+    final active = widget.controller.activeCart;
+    if (active == null) {
+      if (_lastSyncedSessionKey != 'none') {
+        _lastSyncedSessionKey = 'none';
+        _lastSyncedPrintSessionKey = 'none';
+        _discountController.clear();
+        _cashController.clear();
+      }
+      return;
+    }
+    final printKey = '${active.sessionId}:${active.isKhataSale}';
+    if (_lastSyncedPrintSessionKey != printKey) {
+      _lastSyncedPrintSessionKey = printKey;
+      _printBillAfterSale = !active.isKhataSale;
+    }
+    final key = '${active.sessionId}:${active.discount}:${active.cashReceived}';
+    if (_lastSyncedSessionKey == key) return;
+    _lastSyncedSessionKey = key;
+
+    final discText = active.discount > 0
+        ? (active.discount == active.discount.roundToDouble()
+              ? active.discount.toInt().toString()
+              : active.discount.toStringAsFixed(2))
+        : '';
+    if (_discountController.text != discText) {
+      _discountController.text = discText;
+    }
+
+    final cash = active.cashReceived;
+    final cashText = cash != null
+        ? (cash == cash.roundToDouble()
+              ? cash.toInt().toString()
+              : cash.toStringAsFixed(2))
+        : '';
+    if (_cashController.text != cashText) {
+      _cashController.text = cashText;
+    }
+  }
+
+  Future<void> _openNewCustomerCard() async {
+    final result = await showDialog<NewCustomerCardResult>(
+      context: context,
+      builder: (_) => const NewCustomerCardDialog(),
+    );
+    if (result == null) return;
+    await widget.controller.createCustomerSessionFromCard(
+      name: result.name,
+      phone: result.phone,
+      address: result.address,
+      isWholesale: result.isWholesale,
+    );
+  }
+
+  Future<void> _pickCustomer() async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => CustomerPickerDialog(controller: widget.controller),
+    );
+  }
+
+  Future<void> _pickKhataAccount() async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => KhataAccountPickerDialog(controller: widget.controller),
+    );
+  }
+
+  Future<void> _handleCheckout() async {
+    setState(() => _isSubmitting = true);
+
+    try {
+      final receipt = await widget.controller.completeSale();
+      if (!mounted) return;
+      final rootNavigator = Navigator.of(context);
+      final messenger = ScaffoldMessenger.of(rootNavigator.context);
+      rootNavigator.pop();
+
+      if (_printBillAfterSale) {
+        await showDialog<void>(
+          context: rootNavigator.context,
+          builder: (_) => ReceiptPreviewDialog(
+            receipt: receipt,
+            settings: widget.controller.billSettings,
+          ),
+        );
+      } else {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              'Sale ${receipt.receiptNumber} completed (${formatCurrency(receipt.totalAmount)}).',
+            ),
+            backgroundColor: AppTheme.primary,
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Checkout failed: $e'),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Drawer(
+      width: 440,
+      backgroundColor: Colors.white,
+      child: ListenableBuilder(
+        listenable: widget.controller,
+        builder: (context, _) {
+          _syncControllersWithActiveCart();
+          final carts = widget.controller.customerCarts;
+          final activeIdx = widget.controller.activeCartIndex;
+          final activeCart = widget.controller.activeCart;
+          final items = activeCart?.items ?? const [];
+
+          return Column(
+            children: [
+              Container(
+                padding: const EdgeInsets.fromLTRB(18, 16, 12, 12),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  border: Border(
+                    bottom: BorderSide(color: AppTheme.borderSubtle),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(9),
+                          decoration: BoxDecoration(
+                            color: AppTheme.primaryLight,
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: const Icon(
+                            Icons.shopping_cart_rounded,
+                            color: AppTheme.primary,
+                            size: 20,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Flexible(
+                                    child: Text(
+                                      'Selling Cart',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 17.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppTheme.textPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                  if (activeCart != null) ...[
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 2.5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: activeCart.isWholesale
+                                            ? const Color(0xFFFEF3C7)
+                                            : AppTheme.primaryLight,
+                                        borderRadius: BorderRadius.circular(6),
+                                        border: Border.all(
+                                          color: activeCart.isWholesale
+                                              ? const Color(0xFFF59E0B)
+                                              : AppTheme.primary
+                                                  .withValues(alpha: 0.4),
+                                          width: 0.9,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        activeCart.isWholesale
+                                            ? 'WHOLESALE'
+                                            : 'RETAIL',
+                                        style: TextStyle(
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: 0.6,
+                                          color: activeCart.isWholesale
+                                              ? const Color(0xFFB45309)
+                                              : AppTheme.primary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                activeCart == null
+                                    ? 'No active customer'
+                                    : '${activeCart.displayName} • ${activeCart.totalUnits} unit(s)',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppTheme.textSecondary,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (items.isNotEmpty)
+                          TextButton(
+                            onPressed: _isSubmitting
+                                ? null
+                                : widget.controller.clearCart,
+                            style: TextButton.styleFrom(
+                              foregroundColor: Colors.red.shade700,
+                              backgroundColor: const Color(0xFFFEF2F2),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                            child: const Text(
+                              'Clear',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        const SizedBox(width: 4),
+                        IconButton(
+                          tooltip: 'Close Cart (Esc / F4)',
+                          onPressed: () => Navigator.of(context).pop(),
+                          icon: const Icon(
+                            Icons.close_rounded,
+                            color: AppTheme.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (int i = 0; i < carts.length; i++) ...[
+                            ChoiceChip(
+                              label: Text(
+                                '${carts[i].displayName} (${carts[i].totalUnits})',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: i == activeIdx
+                                      ? Colors.white
+                                      : AppTheme.textPrimary,
+                                ),
+                              ),
+                              selected: i == activeIdx,
+                              selectedColor: AppTheme.primary,
+                              backgroundColor: const Color(0xFFF8FAFC),
+                              side: BorderSide(
+                                color: i == activeIdx
+                                    ? AppTheme.primary
+                                    : AppTheme.borderSubtle,
+                              ),
+                              visualDensity: VisualDensity.compact,
+                              onSelected: (_) =>
+                                  widget.controller.switchCustomerCart(i),
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                          ActionChip(
+                            avatar: const Icon(
+                              Icons.add_rounded,
+                              size: 16,
+                              color: AppTheme.primary,
+                            ),
+                            label: const Text(
+                              'New Customer',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: AppTheme.primary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            backgroundColor: AppTheme.primaryLight
+                                .withValues(alpha: 0.55),
+                            side: BorderSide(
+                              color: AppTheme.primary.withValues(alpha: 0.3),
+                            ),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: _openNewCustomerCard,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (activeCart == null)
+                Expanded(
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.person_add_alt_1_outlined,
+                            size: 50,
+                            color: Color(0xFF94A3B8),
+                          ),
+                          const SizedBox(height: 12),
+                          const Text(
+                            'No active customer',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          const Text(
+                            'Bill shuru karne ke liye New Customer add karein.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: AppTheme.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          FilledButton.icon(
+                            onPressed: _openNewCustomerCard,
+                            icon: const Icon(Icons.person_add_alt_1_rounded),
+                            label: const Text('New Customer'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                )
+              else ...[
+              Container(
+                color: const Color(0xFFF1F5F9),
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppTheme.borderSubtle),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.03),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 17,
+                            backgroundColor: activeCart.isKhataSale
+                                ? const Color(0xFFFEF3C7)
+                                : AppTheme.primaryLight,
+                            child: Icon(
+                              activeCart.isKhataSale
+                                  ? Icons.menu_book_rounded
+                                  : Icons.person_outline_rounded,
+                              size: 18,
+                              color: activeCart.isKhataSale
+                                  ? const Color(0xFFB45309)
+                                  : AppTheme.primary,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  activeCart.isKhataSale &&
+                                          activeCart.khataAccount == null
+                                      ? 'Select Khata Shopkeeper'
+                                      : activeCart.displayName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13.5,
+                                    color: activeCart.isKhataSale &&
+                                            activeCart.khataAccount == null
+                                        ? Colors.red.shade700
+                                        : AppTheme.textPrimary,
+                                  ),
+                                ),
+                                if (activeCart.isKhataSale &&
+                                    activeCart.khataAccount != null)
+                                  Text(
+                                    'Baqaya: ${formatCurrency(activeCart.khataAccount!.balance)}',
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      color: Color(0xFFB45309),
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  )
+                                else if (activeCart.displayPhone.isNotEmpty)
+                                  Text(
+                                    activeCart.displayPhone,
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      color: AppTheme.textSecondary,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: activeCart.isKhataSale
+                                ? _pickKhataAccount
+                                : _pickCustomer,
+                            style: OutlinedButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(9),
+                              ),
+                            ),
+                            icon: const Icon(
+                              Icons.swap_horiz_rounded,
+                              size: 16,
+                            ),
+                            label: Text(
+                              activeCart.isKhataSale ? 'Shopkeeper' : 'Change',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      SegmentedButton<bool>(
+                        showSelectedIcon: false,
+                        style: SegmentedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        segments: const [
+                          ButtonSegment(
+                            value: false,
+                            icon: Icon(Icons.payments_outlined, size: 15),
+                            label: Text('Cash Bill', style: TextStyle(fontSize: 12)),
+                          ),
+                          ButtonSegment(
+                            value: true,
+                            icon: Icon(Icons.menu_book_rounded, size: 15),
+                            label: Text('Khata (Udhar)', style: TextStyle(fontSize: 12)),
+                          ),
+                        ],
+                        selected: {activeCart.isKhataSale},
+                        onSelectionChanged: (sel) {
+                          final wantKhata = sel.first;
+                          widget.controller.setActiveCartKhataMode(wantKhata);
+                          if (wantKhata &&
+                              widget.controller.activeCart?.khataAccount ==
+                                  null) {
+                            _pickKhataAccount();
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 6),
+                      SegmentedButton<bool>(
+                        showSelectedIcon: false,
+                        style: SegmentedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        segments: const [
+                          ButtonSegment(
+                            value: false,
+                            icon: Icon(Icons.sell_outlined, size: 15),
+                            label: Text('Retail Price', style: TextStyle(fontSize: 12)),
+                          ),
+                          ButtonSegment(
+                            value: true,
+                            icon: Icon(Icons.storefront_outlined, size: 15),
+                            label: Text('Wholesale Price', style: TextStyle(fontSize: 12)),
+                          ),
+                        ],
+                        selected: {activeCart.isWholesale},
+                        onSelectionChanged: (sel) {
+                          widget.controller.setActiveCartWholesaleMode(
+                            sel.first,
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Expanded(
+                child: ColoredBox(
+                  color: const Color(0xFFF1F5F9),
+                  child: items.isEmpty
+                      ? const Center(
+                          child: Padding(
+                            padding: EdgeInsets.all(24),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.remove_shopping_cart_outlined,
+                                  size: 48,
+                                  color: Color(0xFF94A3B8),
+                                ),
+                                SizedBox(height: 12),
+                                Text(
+                                  'Cart is empty',
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                SizedBox(height: 4),
+                                Text(
+                                  'Home screen se products "Add to Cart" karein.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: AppTheme.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
+                      : ListView.separated(
+                          padding: const EdgeInsets.all(14),
+                          itemCount: items.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: 10),
+                          itemBuilder: (context, index) {
+                            final item = items[index];
+                            final product = item.product;
+                            final productId = product.id!;
+                            final maxAllowed = widget.controller
+                                .availableForActiveCart(product);
+                            final canIncrement = item.quantity < maxAllowed;
+
+                            return Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: AppTheme.borderSubtle,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.025),
+                                    blurRadius: 6,
+                                    offset: const Offset(0, 2),
+                                  ),
+                                ],
+                              ),
+                              child: Row(
+                                children: [
+                                  ProductImage(
+                                    resolvedFilePath: widget.controller
+                                        .resolveImageFilePath(
+                                          product.imageRelativePath,
+                                        ),
+                                    productName: product.name,
+                                    width: 54,
+                                    height: 54,
+                                    borderRadius: 9,
+                                    iconSize: 24,
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                product.name,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.w700,
+                                                  fontSize: 14,
+                                                  color: AppTheme.textPrimary,
+                                                ),
+                                              ),
+                                            ),
+                                            IconButton(
+                                              tooltip: 'Remove',
+                                              padding: EdgeInsets.zero,
+                                              constraints:
+                                                  const BoxConstraints(),
+                                              onPressed: () => widget.controller
+                                                  .removeFromCart(productId),
+                                              icon: const Icon(
+                                                Icons.delete_outline_rounded,
+                                                size: 18,
+                                                color: Colors.redAccent,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Row(
+                                          children: [
+                                            if (product
+                                                .priceCode.isNotEmpty) ...[
+                                              PriceCodeTag(
+                                                code: product.priceCode,
+                                                compact: true,
+                                              ),
+                                              const SizedBox(width: 6),
+                                            ],
+                                            Flexible(
+                                              child: Text(
+                                                '${formatCurrency(item.unitPrice)} / unit',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight:
+                                                      item.useWholesalePrice
+                                                          ? FontWeight.w700
+                                                          : FontWeight.w500,
+                                                  color: item.useWholesalePrice
+                                                      ? const Color(0xFFB45309)
+                                                      : AppTheme.textSecondary,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Row(
+                                          children: [
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 4,
+                                                    vertical: 2,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFFF1F5F9),
+                                                borderRadius:
+                                                    BorderRadius.circular(8),
+                                                border: Border.all(
+                                                  color: AppTheme.borderSubtle,
+                                                ),
+                                              ),
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  _QtyStepButton(
+                                                    icon: Icons.remove,
+                                                    onPressed: () => widget
+                                                        .controller
+                                                        .updateCartQuantity(
+                                                          productId,
+                                                          item.quantity - 1,
+                                                        ),
+                                                  ),
+                                                  Padding(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                      horizontal: 4,
+                                                    ),
+                                                    child: _CartQuantityField(
+                                                      quantity: item.quantity,
+                                                      onCommit: (qty) => widget
+                                                          .controller
+                                                          .updateCartQuantity(
+                                                            productId,
+                                                            qty,
+                                                          ),
+                                                    ),
+                                                  ),
+                                                  _QtyStepButton(
+                                                    icon: Icons.add,
+                                                    onPressed: canIncrement
+                                                        ? () => widget
+                                                            .controller
+                                                            .updateCartQuantity(
+                                                              productId,
+                                                              item.quantity + 1,
+                                                            )
+                                                        : null,
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: Align(
+                                                alignment:
+                                                    Alignment.centerRight,
+                                                child: Text(
+                                                  formatCurrency(
+                                                    item.lineTotal,
+                                                  ),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    fontSize: 15,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: AppTheme.primary,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  border: const Border(
+                    top: BorderSide(color: AppTheme.borderSubtle),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.05),
+                      blurRadius: 12,
+                      offset: const Offset(0, -3),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _discountController,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            inputFormatters: [
+                              FilteringTextInputFormatter.allow(
+                                RegExp(r'^\d*\.?\d{0,2}'),
+                              ),
+                            ],
+                            decoration: const InputDecoration(
+                              labelText: 'Discount',
+                              prefixText: 'Rs. ',
+                              isDense: true,
+                            ),
+                            onChanged: (val) {
+                              final parsed = double.tryParse(val.trim()) ?? 0.0;
+                              widget.controller.setActiveCartDiscount(parsed);
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextField(
+                            controller: _cashController,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            inputFormatters: [
+                              FilteringTextInputFormatter.allow(
+                                RegExp(r'^\d*\.?\d{0,2}'),
+                              ),
+                            ],
+                            decoration: InputDecoration(
+                              labelText: activeCart.isKhataSale
+                                  ? 'Paid Now (Optional)'
+                                  : 'Cash Received',
+                              prefixText: 'Rs. ',
+                              isDense: true,
+                            ),
+                            onSubmitted: (_) => _tryCheckoutFromShortcut(),
+                            onChanged: (val) {
+                              final trimmed = val.trim();
+                              widget.controller.setActiveCartCashReceived(
+                                trimmed.isEmpty
+                                    ? null
+                                    : double.tryParse(trimmed),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppTheme.borderSubtle),
+                      ),
+                      child: Column(
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text(
+                                'Subtotal',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: AppTheme.textSecondary,
+                                ),
+                              ),
+                              Text(
+                                formatCurrency(activeCart.subtotal),
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (activeCart.effectiveDiscount > 0) ...[
+                            const SizedBox(height: 4),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Text(
+                                  'Discount',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: AppTheme.textSecondary,
+                                  ),
+                                ),
+                                Text(
+                                  '- ${formatCurrency(activeCart.effectiveDiscount)}',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.red.shade700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                          if (!activeCart.isKhataSale &&
+                              activeCart.cashReceived != null) ...[
+                            const SizedBox(height: 4),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Text(
+                                  'Change Return',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: AppTheme.textSecondary,
+                                  ),
+                                ),
+                                Text(
+                                  formatCurrency(activeCart.changeDue),
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF15803D),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                          const Divider(height: 16, color: AppTheme.borderSubtle),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                activeCart.isKhataSale
+                                    ? 'Add to Khata'
+                                    : 'Total Bill',
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppTheme.textPrimary,
+                                ),
+                              ),
+                              Text(
+                                formatCurrency(activeCart.grandTotal),
+                                style: TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                  color: activeCart.isKhataSale
+                                      ? const Color(0xFFB45309)
+                                      : AppTheme.primary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    InkWell(
+                      onTap: () => setState(
+                        () => _printBillAfterSale = !_printBillAfterSale,
+                      ),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 2,
+                        ),
+                        child: Row(
+                          children: [
+                            Checkbox(
+                              value: _printBillAfterSale,
+                              visualDensity: VisualDensity.compact,
+                              onChanged: (v) => setState(
+                                () => _printBillAfterSale = v ?? true,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            const Expanded(
+                              child: Text(
+                                'Print / Preview Bill after sale',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppTheme.textPrimary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 48,
+                      child: Tooltip(
+                        message:
+                            'Complete Sale & Print Bill (Ctrl+Enter or F12)',
+                        child: FilledButton.icon(
+                          onPressed: (items.isEmpty ||
+                                  _isSubmitting ||
+                                  (activeCart.isKhataSale &&
+                                      activeCart.khataAccount == null))
+                              ? null
+                              : _handleCheckout,
+                          icon: _isSubmitting
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : Icon(
+                                  _printBillAfterSale
+                                      ? Icons.receipt_long_rounded
+                                      : Icons.check_circle_outline_rounded,
+                                ),
+                          label: Text(
+                            _isSubmitting
+                                ? 'Completing Sale...'
+                                : (activeCart.isKhataSale
+                                      ? (_printBillAfterSale
+                                            ? 'Post to Khata & Print Bill'
+                                            : 'Post to Khata')
+                                      : (_printBillAfterSale
+                                            ? 'Complete Sale & Print Bill'
+                                            : 'Complete Sale')),
+                            style: const TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _CartQuantityField extends StatefulWidget {
+  const _CartQuantityField({
+    required this.quantity,
+    required this.onCommit,
+  });
+
+  final int quantity;
+  final ValueChanged<int> onCommit;
+
+  @override
+  State<_CartQuantityField> createState() => _CartQuantityFieldState();
+}
+
+class _CartQuantityFieldState extends State<_CartQuantityField> {
+  late final TextEditingController _controller;
+  final FocusNode _focusNode = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: '${widget.quantity}');
+    _focusNode.addListener(_onFocusChange);
+  }
+
+  @override
+  void didUpdateWidget(covariant _CartQuantityField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_focusNode.hasFocus && oldWidget.quantity != widget.quantity) {
+      _controller.text = '${widget.quantity}';
+    }
+  }
+
+  @override
+  void dispose() {
+    _focusNode.removeListener(_onFocusChange);
+    _focusNode.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _onFocusChange() {
+    if (_focusNode.hasFocus) {
+      _controller.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _controller.text.length,
+      );
+    } else {
+      _commit();
+    }
+  }
+
+  void _commit() {
+    final parsed = int.tryParse(_controller.text.trim());
+    if (parsed == null) {
+      _controller.text = '${widget.quantity}';
+      return;
+    }
+    if (parsed != widget.quantity) {
+      widget.onCommit(parsed);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 42,
+      height: 28,
+      child: TextField(
+        controller: _controller,
+        focusNode: _focusNode,
+        textAlign: TextAlign.center,
+        keyboardType: TextInputType.number,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+        decoration: const InputDecoration(
+          isDense: true,
+          filled: true,
+          fillColor: Colors.white,
+          contentPadding: EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.all(Radius.circular(6)),
+            borderSide: BorderSide(color: AppTheme.borderSubtle),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.all(Radius.circular(6)),
+            borderSide: BorderSide(color: AppTheme.borderSubtle),
+          ),
+        ),
+        onSubmitted: (_) => _commit(),
+      ),
+    );
+  }
+}
+
+class _QtyStepButton extends StatelessWidget {
+  const _QtyStepButton({required this.icon, required this.onPressed});
+
+  final IconData icon;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 28,
+      height: 28,
+      child: OutlinedButton(
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          padding: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+          side: const BorderSide(color: AppTheme.borderSubtle),
+        ),
+        child: Icon(icon, size: 15),
+      ),
+    );
+  }
+}
