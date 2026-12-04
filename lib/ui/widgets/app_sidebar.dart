@@ -9,12 +9,16 @@ class AppSidebar extends StatelessWidget {
     super.key,
     required this.selectedTab,
     required this.onSelectTab,
+    this.onCheckUpdates,
+    this.isCheckingUpdates = false,
     this.isDatabaseActive = true,
     this.width = 244,
   });
 
   final AppTab selectedTab;
   final ValueChanged<AppTab> onSelectTab;
+  final VoidCallback? onCheckUpdates;
+  final bool isCheckingUpdates;
   final bool isDatabaseActive;
   final double width;
 
@@ -176,10 +180,21 @@ class AppSidebar extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
+          if (onCheckUpdates != null) ...[
+            _SidebarButton(
+              icon: Icons.system_update_alt_rounded,
+              label: isCheckingUpdates
+                  ? 'Checking Updates...'
+                  : 'Check for Updates',
+              selected: false,
+              onTap: isCheckingUpdates ? () {} : onCheckUpdates!,
+            ),
+            const SizedBox(height: 6),
+          ],
           _SidebarButton(
             icon: Icons.settings_rounded,
             label: 'Settings',
-            shortcutHint: 'Ctrl+5',
+            shortcutHint: 'Ctrl+6',
             selected: selectedTab == AppTab.settings,
             onTap: () => onSelectTab(AppTab.settings),
           ),

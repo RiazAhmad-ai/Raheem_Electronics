@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/app_info.dart';
 import '../domain/models/audit_log_entry.dart';
 import '../domain/models/bill_settings.dart';
 import '../domain/models/cart_item.dart';
@@ -68,7 +69,7 @@ class ShopController extends ChangeNotifier {
   List<DayClosingRecord> _dayClosings = [];
   BillSettings _billSettings = const BillSettings();
   SecuritySettings _securitySettings = const SecuritySettings();
-  String _updateFeedUrl = '';
+  String _updateFeedUrl = kDefaultUpdateFeedUrl;
   bool _autoCheckUpdates = true;
   AppUpdateInfo? _availableUpdate;
 
@@ -257,7 +258,8 @@ class ShopController extends ChangeNotifier {
   Future<void> _loadUpdatePreferences() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      _updateFeedUrl = prefs.getString('app_update_feed_url') ?? '';
+      final saved = prefs.getString('app_update_feed_url')?.trim() ?? '';
+      _updateFeedUrl = saved.isNotEmpty ? saved : kDefaultUpdateFeedUrl;
       _autoCheckUpdates = prefs.getBool('app_auto_check_updates') ?? true;
     } catch (_) {}
   }

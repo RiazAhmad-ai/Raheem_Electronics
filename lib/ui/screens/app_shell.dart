@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/app_info.dart';
 import '../../state/shop_controller.dart';
 import '../shortcuts/app_shortcuts.dart';
 import '../theme/app_theme.dart';
@@ -30,6 +31,7 @@ class _AppShellState extends State<AppShell> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final ShortcutDispatcher _shortcutDispatcher = ShortcutDispatcher();
   bool _didCheckUpdatesOnStartup = false;
+  bool _isCheckingUpdates = false;
 
   @override
   void initState() {
@@ -54,6 +56,38 @@ class _AppShellState extends State<AppShell> {
     final info = await widget.controller.checkForUpdates(silent: true);
     if (info != null && info.isNewer && mounted) {
       await showAppUpdateDialog(context, info);
+    }
+  }
+
+  Future<void> _handleCheckUpdates() async {
+    if (_isCheckingUpdates) return;
+    setState(() => _isCheckingUpdates = true);
+    try {
+      final info = await widget.controller.checkForUpdates(silent: false);
+      if (!mounted) return;
+      if (info == null) return;
+      if (info.isNewer) {
+        await showAppUpdateDialog(context, info);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Aapka software latest version (v$kAppVersion) par hai.',
+            ),
+            backgroundColor: AppTheme.primary,
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Update check failed: $e'),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isCheckingUpdates = false);
     }
   }
 
@@ -239,6 +273,8 @@ class _AppShellState extends State<AppShell> {
                                 AppSidebar(
                                   selectedTab: widget.controller.selectedTab,
                                   onSelectTab: widget.controller.setTab,
+                                  onCheckUpdates: _handleCheckUpdates,
+                                  isCheckingUpdates: _isCheckingUpdates,
                                   isDatabaseActive:
                                       widget.controller.errorMessage == null,
                                   width: sidebarWidth,
