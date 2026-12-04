@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import '../../core/app_info.dart';
 import '../../domain/models/bill_settings.dart';
 import '../../domain/models/sale_receipt.dart';
 import '../../state/shop_controller.dart';
@@ -14,6 +15,7 @@ import '../widgets/raheem_logo.dart';
 import '../widgets/receipt_preview_dialog.dart';
 import '../widgets/reset_data_dialog.dart';
 import '../widgets/security_pin_dialog.dart';
+import '../widgets/update_dialog.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
@@ -38,6 +40,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late bool _showPriceCode;
   late String _customLogoPath;
   bool _isSavingBill = false;
+  late final TextEditingController _updateUrlCtrl;
+  bool _isCheckingUpdates = false;
 
   @override
   void initState() {
@@ -52,6 +56,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _showLogo = s.showLogo;
     _showPriceCode = s.showPriceCode;
     _customLogoPath = s.customLogoPath;
+    _updateUrlCtrl = TextEditingController(
+      text: widget.controller.updateFeedUrl,
+    );
   }
 
   @override
@@ -61,6 +68,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _phoneCtrl.dispose();
     _addressCtrl.dispose();
     _footerCtrl.dispose();
+    _updateUrlCtrl.dispose();
     super.dispose();
   }
 
@@ -447,6 +455,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     _buildSecurityCard(),
                     const SizedBox(height: 16),
                     _buildDatabaseCard(),
+                    const SizedBox(height: 16),
+                    _buildAutoUpdaterCard(),
                     const SizedBox(height: 16),
                     _buildHelpShortcutsCard(),
                     const SizedBox(height: 16),
@@ -973,6 +983,153 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onPressed: _changeDataDirectory,
                   icon: const Icon(Icons.drive_file_move_outlined, size: 17),
                   label: const Text('Change / Move DB Folder'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _saveUpdateUrl() async {
+    await widget.controller.saveUpdatePreferences(
+      feedUrl: _updateUrlCtrl.text.trim(),
+      autoCheck: widget.controller.autoCheckUpdates,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Update Feed URL saved.'),
+        backgroundColor: AppTheme.primary,
+      ),
+    );
+  }
+
+  Future<void> _checkForUpdatesNow() async {
+    setState(() => _isCheckingUpdates = true);
+    try {
+      await widget.controller.saveUpdatePreferences(
+        feedUrl: _updateUrlCtrl.text.trim(),
+        autoCheck: widget.controller.autoCheckUpdates,
+      );
+      final info = await widget.controller.checkForUpdates(silent: false);
+      if (!mounted) return;
+      if (info == null) return;
+      if (info.isNewer) {
+        await showAppUpdateDialog(context, info);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Aapka software latest version (v$kAppVersion) par hai.'),
+            backgroundColor: AppTheme.primary,
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Update check failed: $e'),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isCheckingUpdates = false);
+    }
+  }
+
+  Widget _buildAutoUpdaterCard() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(9),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primaryLight,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(
+                    Icons.system_update_alt_rounded,
+                    color: AppTheme.primary,
+                    size: 21,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'App Updates (Built-in Auto-Updater)',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.textPrimary,
+                        ),
+                      ),
+                      Text(
+                        'Current Version: v$kAppVersion • GitHub Releases ya version.json URL lagayein',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _updateUrlCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Update Feed URL (version.json ya GitHub Releases API)',
+                hintText:
+                    'https://api.github.com/repos/username/repo/releases/latest',
+                prefixIcon: Icon(Icons.link_rounded),
+              ),
+            ),
+            const SizedBox(height: 8),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text(
+                'Auto-check for updates on startup',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+              ),
+              subtitle: const Text(
+                'App khulte waqt internet hone par khud naya update check kare',
+                style: TextStyle(fontSize: 12.5),
+              ),
+              value: widget.controller.autoCheckUpdates,
+              onChanged: (val) => widget.controller.saveUpdatePreferences(
+                feedUrl: _updateUrlCtrl.text.trim(),
+                autoCheck: val,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: _saveUpdateUrl,
+                  icon: const Icon(Icons.save_outlined, size: 17),
+                  label: const Text('Save URL'),
+                ),
+                FilledButton.icon(
+                  onPressed: _isCheckingUpdates ? null : _checkForUpdatesNow,
+                  icon: const Icon(Icons.refresh_rounded, size: 17),
+                  label: Text(
+                    _isCheckingUpdates
+                        ? 'Checking...'
+                        : 'Check for Updates Now',
+                  ),
                 ),
               ],
             ),

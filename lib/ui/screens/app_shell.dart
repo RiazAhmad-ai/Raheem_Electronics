@@ -9,6 +9,7 @@ import '../widgets/cart_drawer.dart';
 import '../widgets/customer_dialogs.dart';
 import '../widgets/keyboard_shortcuts_dialog.dart';
 import '../widgets/raheem_logo.dart';
+import '../widgets/update_dialog.dart';
 import 'analytics_screen.dart';
 import 'home_screen.dart';
 import 'inventory_screen.dart';
@@ -28,6 +29,33 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final ShortcutDispatcher _shortcutDispatcher = ShortcutDispatcher();
+  bool _didCheckUpdatesOnStartup = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_maybeCheckStartupUpdate);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeCheckStartupUpdate());
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_maybeCheckStartupUpdate);
+    super.dispose();
+  }
+
+  Future<void> _maybeCheckStartupUpdate() async {
+    if (_didCheckUpdatesOnStartup || widget.controller.isLoading) return;
+    _didCheckUpdatesOnStartup = true;
+    if (!widget.controller.autoCheckUpdates ||
+        widget.controller.updateFeedUrl.trim().isEmpty) {
+      return;
+    }
+    final info = await widget.controller.checkForUpdates(silent: true);
+    if (info != null && info.isNewer && mounted) {
+      await showAppUpdateDialog(context, info);
+    }
+  }
 
   void _openCart() {
     _scaffoldKey.currentState?.openEndDrawer();

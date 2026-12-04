@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../domain/models/audit_log_entry.dart';
 import '../domain/models/bill_settings.dart';
@@ -11,6 +12,7 @@ import '../domain/models/product.dart';
 import '../domain/models/sale_receipt.dart';
 import '../domain/models/security_settings.dart';
 import '../domain/repositories/inventory_repository.dart';
+import '../services/update_service.dart';
 
 enum AppTab { home, inventory, khata, receipts, analytics, settings }
 
@@ -66,6 +68,9 @@ class ShopController extends ChangeNotifier {
   List<DayClosingRecord> _dayClosings = [];
   BillSettings _billSettings = const BillSettings();
   SecuritySettings _securitySettings = const SecuritySettings();
+  String _updateFeedUrl = '';
+  bool _autoCheckUpdates = true;
+  AppUpdateInfo? _availableUpdate;
 
   int _nextSessionCounter = 1;
   int _activeCartIndex = -1;
@@ -99,6 +104,9 @@ class ShopController extends ChangeNotifier {
   List<DayClosingRecord> get dayClosings => List.unmodifiable(_dayClosings);
   BillSettings get billSettings => _billSettings;
   SecuritySettings get securitySettings => _securitySettings;
+  String get updateFeedUrl => _updateFeedUrl;
+  bool get autoCheckUpdates => _autoCheckUpdates;
+  AppUpdateInfo? get availableUpdate => _availableUpdate;
 
   List<SaleReceipt> khataReceiptsForAccount(int accountId) {
     return _receipts
@@ -229,6 +237,7 @@ class ShopController extends ChangeNotifier {
       await _repository.initialize();
       _billSettings = await BillSettings.load();
       _securitySettings = await SecuritySettings.load();
+      await _loadUpdatePreferences();
       await Future.wait([
         reloadProducts(notify: false),
         reloadCustomers(notify: false),
@@ -242,6 +251,46 @@ class ShopController extends ChangeNotifier {
     } finally {
       _isLoading = false;
       notifyListeners();
+    }
+  }
+
+  Future<void> _loadUpdatePreferences() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _updateFeedUrl = prefs.getString('app_update_feed_url') ?? '';
+      _autoCheckUpdates = prefs.getBool('app_auto_check_updates') ?? true;
+    } catch (_) {}
+  }
+
+  Future<void> saveUpdatePreferences({
+    required String feedUrl,
+    required bool autoCheck,
+  }) async {
+    _updateFeedUrl = feedUrl.trim();
+    _autoCheckUpdates = autoCheck;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('app_update_feed_url', _updateFeedUrl);
+      await prefs.setBool('app_auto_check_updates', _autoCheckUpdates);
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  Future<AppUpdateInfo?> checkForUpdates({bool silent = true}) async {
+    if (_updateFeedUrl.trim().isEmpty) {
+      if (!silent) {
+        throw StateError('Pehle Update Feed URL save karein.');
+      }
+      return null;
+    }
+    try {
+      final info = await UpdateService.checkForUpdate(_updateFeedUrl);
+      _availableUpdate = info.isNewer ? info : null;
+      notifyListeners();
+      return info;
+    } catch (_) {
+      if (!silent) rethrow;
+      return null;
     }
   }
 
