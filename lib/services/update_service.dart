@@ -26,6 +26,20 @@ class UpdateService {
   /// 1. Custom `version.json`: `{"version": "0.2.0", "downloadUrl": "...", "notes": "..."}`
   /// 2. GitHub Releases API: `https://api.github.com/repos/<user>/<repo>/releases/latest`
   static Future<AppUpdateInfo> checkForUpdate(String feedUrl) async {
+    final primaryUrl = feedUrl.trim();
+    try {
+      return await _fetchUpdateFromUrl(primaryUrl);
+    } catch (e) {
+      if (primaryUrl != kFallbackUpdateFeedUrl) {
+        try {
+          return await _fetchUpdateFromUrl(kFallbackUpdateFeedUrl);
+        } catch (_) {}
+      }
+      rethrow;
+    }
+  }
+
+  static Future<AppUpdateInfo> _fetchUpdateFromUrl(String feedUrl) async {
     final uri = Uri.tryParse(feedUrl.trim());
     if (uri == null || !uri.hasScheme || (!uri.isScheme('https') && !uri.isScheme('http'))) {
       throw ArgumentError('Valid http/https Update Feed URL darj karein.');
@@ -51,7 +65,7 @@ class UpdateService {
         throw const FormatException('Invalid update JSON format.');
       }
 
-      // 1) GitHub Releases API format
+      // 1) GitHub Releases (Web JSON or API) format
       if (decoded.containsKey('tag_name')) {
         final rawTag = (decoded['tag_name'] as String? ?? '').trim();
         final version = _normalizeVersion(rawTag);
@@ -71,6 +85,14 @@ class UpdateService {
               }
             }
           }
+        }
+        if (downloadUrl.isEmpty && rawTag.isNotEmpty) {
+          final match = RegExp(
+            r'github\.com/([^/]+/[^/]+)/',
+          ).firstMatch(uri.toString());
+          final repoSlug = match?.group(1) ?? 'RiazAhmad-ai/Raheem_Electronics';
+          downloadUrl =
+              'https://github.com/$repoSlug/releases/download/$rawTag/Raheem_Electronics_Setup.exe';
         }
         return AppUpdateInfo(
           version: version,

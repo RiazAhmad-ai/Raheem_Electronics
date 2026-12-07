@@ -259,7 +259,14 @@ class ShopController extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       final saved = prefs.getString('app_update_feed_url')?.trim() ?? '';
-      _updateFeedUrl = saved.isNotEmpty ? saved : kDefaultUpdateFeedUrl;
+      if (saved.isEmpty || saved.contains('api.github.com/')) {
+        _updateFeedUrl = kDefaultUpdateFeedUrl;
+        if (saved.contains('api.github.com/')) {
+          await prefs.setString('app_update_feed_url', kDefaultUpdateFeedUrl);
+        }
+      } else {
+        _updateFeedUrl = saved;
+      }
       _autoCheckUpdates = prefs.getBool('app_auto_check_updates') ?? true;
     } catch (_) {}
   }
