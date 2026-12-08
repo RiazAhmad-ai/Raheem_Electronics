@@ -14,15 +14,26 @@ AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\RaheemElectronics
+UsePreviousAppDir=yes
 DefaultGroupName={#MyAppName}
+UsePreviousGroup=no
 AllowNoIcons=yes
+CloseApplications=yes
 OutputDir=output
 OutputBaseFilename=Raheem_Electronics_Setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
+
+[InstallDelete]
+; Remove old "Raheem Electronics" shortcuts when upgrading to "Rahim Electronics"
+Type: files; Name: "{autodesktop}\Raheem Electronics.lnk"
+Type: files; Name: "{userdesktop}\Raheem Electronics.lnk"
+Type: files; Name: "{commondesktop}\Raheem Electronics.lnk"
+Type: filesandordirs; Name: "{autoprograms}\Raheem Electronics"
+Type: filesandordirs; Name: "{userprograms}\Raheem Electronics"
+Type: filesandordirs; Name: "{commonprograms}\Raheem Electronics"
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
