@@ -5,6 +5,8 @@ class SaleReceiptLine {
     required this.productName,
     required this.priceCode,
     required this.unitPrice,
+    this.unitCost = 0.0,
+    this.warranty = '',
     required this.quantity,
     required this.lineTotal,
     this.returnedQuantity = 0,
@@ -15,12 +17,19 @@ class SaleReceiptLine {
   final String productName;
   final String priceCode;
   final double unitPrice;
+  final double unitCost;
+  final String warranty;
   final int quantity;
   final double lineTotal;
   final int returnedQuantity;
 
   int get returnableQuantity =>
       quantity > returnedQuantity ? quantity - returnedQuantity : 0;
+
+  int get netSoldQuantity => returnableQuantity;
+
+  double get netProfit =>
+      unitCost > 0 ? (unitPrice - unitCost) * netSoldQuantity : 0.0;
 }
 
 class SaleReceipt {

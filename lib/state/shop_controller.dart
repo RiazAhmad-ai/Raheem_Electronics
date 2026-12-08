@@ -1,4 +1,8 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/app_info.dart';
@@ -12,10 +16,11 @@ import '../domain/models/khata_entry.dart';
 import '../domain/models/product.dart';
 import '../domain/models/sale_receipt.dart';
 import '../domain/models/security_settings.dart';
+import '../domain/models/shop_expense.dart';
 import '../domain/repositories/inventory_repository.dart';
 import '../services/update_service.dart';
 
-enum AppTab { home, inventory, khata, receipts, analytics, settings }
+enum AppTab { home, cart, inventory, khata, receipts, analytics, settings }
 
 enum HomeStockFilter { all, inStock, lowOrOut }
 
@@ -49,11 +54,14 @@ class ShopController extends ChangeNotifier {
 
   String _homeSearchQuery = '';
   String _inventorySearchQuery = '';
+  String _homeCategoryFilter = '';
+  String _inventoryCategoryFilter = '';
   String _receiptsSearchQuery = '';
   String _customersSearchQuery = '';
   String _khataSearchQuery = '';
 
   List<Product> _allProducts = [];
+  List<String> _cachedCategories = const [];
   List<Product> _cachedHomeProducts = const [];
   List<Product> _cachedInventoryProducts = const [];
   int _cachedTotalStockUnits = 0;
@@ -67,6 +75,7 @@ class ShopController extends ChangeNotifier {
   List<KhataEntry> _selectedKhataEntries = [];
   List<AuditLogEntry> _auditLogs = [];
   List<DayClosingRecord> _dayClosings = [];
+  List<ShopExpense> _expenses = [];
   BillSettings _billSettings = const BillSettings();
   SecuritySettings _securitySettings = const SecuritySettings();
   String _updateFeedUrl = kDefaultUpdateFeedUrl;
@@ -76,6 +85,8 @@ class ShopController extends ChangeNotifier {
   int _nextSessionCounter = 1;
   int _activeCartIndex = -1;
   final List<CustomerCart> _customerCarts = [];
+  bool _cartPersistenceReady = false;
+  String _lastSavedCartsJson = '';
 
   AppTab get selectedTab => _selectedTab;
   bool get isGridView => _isGridView;
@@ -88,6 +99,9 @@ class ShopController extends ChangeNotifier {
 
   String get homeSearchQuery => _homeSearchQuery;
   String get inventorySearchQuery => _inventorySearchQuery;
+  String get homeCategoryFilter => _homeCategoryFilter;
+  String get inventoryCategoryFilter => _inventoryCategoryFilter;
+  List<String> get availableCategories => _cachedCategories;
   String get receiptsSearchQuery => _receiptsSearchQuery;
   String get customersSearchQuery => _customersSearchQuery;
   String get khataSearchQuery => _khataSearchQuery;
@@ -103,6 +117,7 @@ class ShopController extends ChangeNotifier {
       List.unmodifiable(_selectedKhataEntries);
   List<AuditLogEntry> get auditLogs => List.unmodifiable(_auditLogs);
   List<DayClosingRecord> get dayClosings => List.unmodifiable(_dayClosings);
+  List<ShopExpense> get allExpenses => List.unmodifiable(_expenses);
   BillSettings get billSettings => _billSettings;
   SecuritySettings get securitySettings => _securitySettings;
   String get updateFeedUrl => _updateFeedUrl;
@@ -160,14 +175,28 @@ class ShopController extends ChangeNotifier {
     int inStock = 0;
     int lowStock = 0;
     int outOfStock = 0;
+    final categories = <String>{};
     for (final p in _allProducts) {
       units += p.quantity;
+      if (p.category.trim().isNotEmpty) {
+        categories.add(p.category.trim());
+      }
       if (p.quantity > 0) {
         inStock++;
         if (p.quantity <= 3) lowStock++;
       } else {
         outOfStock++;
       }
+    }
+    _cachedCategories = categories.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    if (_homeCategoryFilter.isNotEmpty &&
+        !_cachedCategories.contains(_homeCategoryFilter)) {
+      _homeCategoryFilter = '';
+    }
+    if (_inventoryCategoryFilter.isNotEmpty &&
+        !_cachedCategories.contains(_inventoryCategoryFilter)) {
+      _inventoryCategoryFilter = '';
     }
     _cachedTotalStockUnits = units;
     _cachedInStockCount = inStock;
@@ -176,7 +205,12 @@ class ShopController extends ChangeNotifier {
   }
 
   void _recomputeHomeProducts() {
-    final searched = _filterProducts(_homeSearchQuery);
+    var searched = _filterProducts(_homeSearchQuery);
+    if (_homeCategoryFilter.isNotEmpty) {
+      searched = searched
+          .where((p) => p.category.trim() == _homeCategoryFilter)
+          .toList();
+    }
     _cachedHomeProducts = switch (_homeStockFilter) {
       HomeStockFilter.all => searched,
       HomeStockFilter.inStock => searched.where((p) => p.quantity > 0).toList(),
@@ -186,7 +220,12 @@ class ShopController extends ChangeNotifier {
   }
 
   void _recomputeInventoryProducts() {
-    final searched = _filterProducts(_inventorySearchQuery);
+    var searched = _filterProducts(_inventorySearchQuery);
+    if (_inventoryCategoryFilter.isNotEmpty) {
+      searched = searched
+          .where((p) => p.category.trim() == _inventoryCategoryFilter)
+          .toList();
+    }
     _cachedInventoryProducts = switch (_inventoryStockFilter) {
       InventoryStockFilter.all => searched,
       InventoryStockFilter.lowStock =>
@@ -246,7 +285,9 @@ class ShopController extends ChangeNotifier {
         reloadKhataAccounts(notify: false),
         reloadAuditLogs(notify: false),
         reloadDayClosings(notify: false),
+        reloadExpenses(notify: false),
       ]);
+      await _restorePendingCarts();
     } catch (e) {
       _errorMessage = e.toString();
     } finally {
@@ -336,6 +377,40 @@ class ShopController extends ChangeNotifier {
       reloadKhataAccounts(notify: false),
       reloadAuditLogs(notify: false),
       reloadDayClosings(notify: false),
+      reloadExpenses(notify: false),
+    ]);
+    notifyListeners();
+  }
+
+  Future<void> reloadExpenses({bool notify = true}) async {
+    _expenses = await _repository.getAllExpenses();
+    if (notify) notifyListeners();
+  }
+
+  Future<void> addExpense({
+    required String title,
+    String category = 'General',
+    required double amount,
+    String notes = '',
+  }) async {
+    await _repository.addExpense(
+      title: title,
+      category: category,
+      amount: amount,
+      notes: notes,
+    );
+    await Future.wait([
+      reloadExpenses(notify: false),
+      reloadAuditLogs(notify: false),
+    ]);
+    notifyListeners();
+  }
+
+  Future<void> deleteExpense(int id) async {
+    await _repository.deleteExpense(id);
+    await Future.wait([
+      reloadExpenses(notify: false),
+      reloadAuditLogs(notify: false),
     ]);
     notifyListeners();
   }
@@ -434,6 +509,20 @@ class ShopController extends ChangeNotifier {
     if (_homeStockFilter == filter) return;
     _homeStockFilter = filter;
     _recomputeHomeProducts();
+    notifyListeners();
+  }
+
+  void setHomeCategoryFilter(String category) {
+    if (_homeCategoryFilter == category) return;
+    _homeCategoryFilter = category;
+    _recomputeHomeProducts();
+    notifyListeners();
+  }
+
+  void setInventoryCategoryFilter(String category) {
+    if (_inventoryCategoryFilter == category) return;
+    _inventoryCategoryFilter = category;
+    _recomputeInventoryProducts();
     notifyListeners();
   }
 
@@ -788,6 +877,35 @@ class ShopController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void updateCartItemPrice(int productId, double? newPrice) {
+    final current = activeCart;
+    if (current == null) return;
+    if (newPrice != null &&
+        (newPrice.isNaN || newPrice.isInfinite || newPrice < 0)) {
+      return;
+    }
+
+    final items = List<CartItem>.from(current.items);
+    final index = items.indexWhere((c) => c.product.id == productId);
+    if (index == -1) return;
+
+    final existing = items[index];
+    if (newPrice == null ||
+        (newPrice - existing.defaultUnitPrice).abs() < 0.001) {
+      if (!existing.hasCustomPrice) return;
+      items[index] = existing.copyWith(clearCustomPrice: true);
+    } else {
+      if (existing.customPrice != null &&
+          (existing.customPrice! - newPrice).abs() < 0.001) {
+        return;
+      }
+      items[index] = existing.copyWith(customPrice: newPrice);
+    }
+
+    _customerCarts[_activeCartIndex] = current.copyWith(items: items);
+    notifyListeners();
+  }
+
   void removeFromCart(int productId) {
     final current = activeCart;
     if (current == null) return;
@@ -1064,6 +1182,9 @@ class ShopController extends ChangeNotifier {
     required String priceCode,
     required double sellingPrice,
     double wholesalePrice = 0,
+    double costPrice = 0,
+    String category = '',
+    String warranty = '',
     String serialNumber = '',
     String? sourceImagePath,
   }) async {
@@ -1073,6 +1194,9 @@ class ShopController extends ChangeNotifier {
       priceCode: priceCode,
       sellingPrice: sellingPrice,
       wholesalePrice: wholesalePrice,
+      costPrice: costPrice,
+      category: category,
+      warranty: warranty,
       serialNumber: serialNumber,
       sourceImagePath: sourceImagePath,
     );
@@ -1135,10 +1259,13 @@ class ShopController extends ChangeNotifier {
     _selectedKhataEntries = [];
     _homeSearchQuery = '';
     _inventorySearchQuery = '';
+    _homeCategoryFilter = '';
+    _inventoryCategoryFilter = '';
     _receiptsSearchQuery = '';
     _customersSearchQuery = '';
     _khataSearchQuery = '';
     _inventoryStockFilter = InventoryStockFilter.all;
+    _savePendingCarts();
     await refreshAll();
   }
 
@@ -1149,7 +1276,8 @@ class ShopController extends ChangeNotifier {
     return _allProducts.where((p) {
       return p.name.toLowerCase().contains(q) ||
           p.priceCode.toLowerCase().contains(q) ||
-          p.serialNumber.toLowerCase().contains(q);
+          p.serialNumber.toLowerCase().contains(q) ||
+          p.category.toLowerCase().contains(q);
     }).toList();
   }
 
@@ -1180,11 +1308,172 @@ class ShopController extends ChangeNotifier {
             product: latest,
             quantity: clampedQty,
             useWholesalePrice: _customerCarts[i].isWholesale,
+            customPrice: item.customPrice,
           ),
         );
       }
       _customerCarts[i] = _customerCarts[i].copyWith(items: updatedItems);
     }
+  }
+
+  String _pendingCartsFilePath() =>
+      p.join(_repository.dataDirectoryPath, 'pending_carts.json');
+
+  String _encodePendingCarts() {
+    if (_customerCarts.isEmpty) return '';
+    return jsonEncode({
+      'activeCartIndex': _activeCartIndex,
+      'nextSessionCounter': _nextSessionCounter,
+      'carts': _customerCarts.map((cart) {
+        return {
+          'sessionId': cart.sessionId,
+          'label': cart.label,
+          'phone': cart.phone,
+          'address': cart.address,
+          'customerId': cart.customer?.id,
+          'khataAccountId': cart.khataAccount?.id,
+          'isKhataSale': cart.isKhataSale,
+          'isWholesale': cart.isWholesale,
+          'discount': cart.discount,
+          'cashReceived': cart.cashReceived,
+          'items': cart.items
+              .where((item) => item.product.id != null)
+              .map(
+                (item) => {
+                  'productId': item.product.id,
+                  'quantity': item.quantity,
+                  'useWholesalePrice': item.useWholesalePrice,
+                  'customPrice': item.customPrice,
+                },
+              )
+              .toList(),
+        };
+      }).toList(),
+    });
+  }
+
+  void _savePendingCarts() {
+    if (!_cartPersistenceReady) return;
+    try {
+      final encoded = _encodePendingCarts();
+      if (encoded == _lastSavedCartsJson) return;
+      _lastSavedCartsJson = encoded;
+      final file = File(_pendingCartsFilePath());
+      if (encoded.isEmpty) {
+        if (file.existsSync()) {
+          file.deleteSync();
+        }
+      } else {
+        file.writeAsStringSync(encoded, flush: true);
+      }
+    } catch (_) {
+      // Ignore persistence errors so POS flow is never interrupted.
+    }
+  }
+
+  Future<void> _restorePendingCarts() async {
+    try {
+      final file = File(_pendingCartsFilePath());
+      if (!await file.exists()) {
+        _cartPersistenceReady = true;
+        _lastSavedCartsJson = '';
+        return;
+      }
+      final raw = await file.readAsString();
+      if (raw.trim().isEmpty) {
+        _cartPersistenceReady = true;
+        _lastSavedCartsJson = '';
+        return;
+      }
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) {
+        _cartPersistenceReady = true;
+        return;
+      }
+
+      final productsById = <int, Product>{
+        for (final p in _allProducts)
+          if (p.id != null) p.id!: p,
+      };
+      final customersById = <int, Customer>{
+        for (final c in _customers)
+          if (c.id != null) c.id!: c,
+      };
+      final khataById = <int, KhataAccount>{
+        for (final k in _khataAccounts)
+          if (k.id != null) k.id!: k,
+      };
+
+      final rawCarts = decoded['carts'];
+      if (rawCarts is List) {
+        _customerCarts.clear();
+        for (final entry in rawCarts) {
+          if (entry is! Map<String, dynamic>) continue;
+          final rawItems = entry['items'];
+          final restoredItems = <CartItem>[];
+          if (rawItems is List) {
+            for (final itemMap in rawItems) {
+              if (itemMap is! Map<String, dynamic>) continue;
+              final pid = itemMap['productId'] as int?;
+              final qty = itemMap['quantity'] as int? ?? 1;
+              if (pid == null || qty <= 0) continue;
+              final product = productsById[pid];
+              if (product == null || product.quantity <= 0) continue;
+              restoredItems.add(
+                CartItem(
+                  product: product,
+                  quantity: qty,
+                  useWholesalePrice:
+                      itemMap['useWholesalePrice'] as bool? ?? false,
+                  customPrice: (itemMap['customPrice'] as num?)?.toDouble(),
+                ),
+              );
+            }
+          }
+
+          final custId = entry['customerId'] as int?;
+          final khataId = entry['khataAccountId'] as int?;
+          _customerCarts.add(
+            CustomerCart(
+              sessionId: (entry['sessionId'] as String?) ??
+                  'cust_${_nextSessionCounter++}',
+              label: (entry['label'] as String?) ?? 'Customer',
+              phone: (entry['phone'] as String?) ?? '',
+              address: (entry['address'] as String?) ?? '',
+              customer: custId != null ? customersById[custId] : null,
+              khataAccount: khataId != null ? khataById[khataId] : null,
+              isKhataSale: entry['isKhataSale'] as bool? ?? false,
+              isWholesale: entry['isWholesale'] as bool? ?? false,
+              items: restoredItems,
+              discount: (entry['discount'] as num?)?.toDouble() ?? 0.0,
+              cashReceived: (entry['cashReceived'] as num?)?.toDouble(),
+            ),
+          );
+        }
+
+        final savedNext = decoded['nextSessionCounter'] as int?;
+        if (savedNext != null && savedNext > _nextSessionCounter) {
+          _nextSessionCounter = savedNext;
+        }
+        final savedIdx = decoded['activeCartIndex'] as int? ?? 0;
+        if (_customerCarts.isEmpty) {
+          _activeCartIndex = -1;
+        } else {
+          _activeCartIndex = savedIdx.clamp(0, _customerCarts.length - 1);
+        }
+        _syncAllCartsWithInventory();
+      }
+      _cartPersistenceReady = true;
+      _lastSavedCartsJson = _encodePendingCarts();
+    } catch (_) {
+      _cartPersistenceReady = true;
+    }
+  }
+
+  @override
+  void notifyListeners() {
+    _savePendingCarts();
+    super.notifyListeners();
   }
 
   @override

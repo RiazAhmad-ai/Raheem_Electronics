@@ -130,6 +130,7 @@ class AppTheme {
         );
 
     return base.copyWith(
+      visualDensity: VisualDensity.compact,
       textTheme: textTheme,
       primaryTextTheme: textTheme,
       cardTheme: CardThemeData(
@@ -167,17 +168,17 @@ class AppTheme {
           fontSize: 13,
           color: const Color(0xFF94A3B8),
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(9),
           borderSide: const BorderSide(color: borderSubtle),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(9),
           borderSide: const BorderSide(color: borderSubtle),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(9),
           borderSide: const BorderSide(color: primary, width: 1.5),
         ),
       ),
@@ -186,14 +187,14 @@ class AppTheme {
           backgroundColor: primary,
           foregroundColor: Colors.white,
           textStyle: _style(
-            fontSize: 13.5,
+            fontSize: 13,
             fontWeight: FontWeight.w600,
             letterSpacing: -0.1,
           ),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(9),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -201,14 +202,14 @@ class AppTheme {
           foregroundColor: textPrimary,
           side: const BorderSide(color: borderSubtle),
           textStyle: _style(
-            fontSize: 13,
+            fontSize: 12.5,
             fontWeight: FontWeight.w600,
             letterSpacing: -0.1,
           ),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(9),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
         ),
       ),
       textButtonTheme: TextButtonThemeData(

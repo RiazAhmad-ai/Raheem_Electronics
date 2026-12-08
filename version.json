@@ -1,5 +1,5 @@
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
   "downloadUrl": "https://github.com/RiazAhmad-ai/Raheem_Electronics/releases/latest/download/Raheem_Electronics_Setup.exe",
-  "notes": "Initial release of Raheem Electronics POS & Inventory."
+  "notes": "Rahim Electronics v0.2.0: Dedicated full-page Cart with Quick Search & product images, per-bill click-to-edit item price, pending bills auto-save, Cost Price & Daily Expenses profit tracking, Categories & Receipt Warranty, compact desktop UI, and global keyboard shortcut fixes."
 }

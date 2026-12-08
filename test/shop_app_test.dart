@@ -673,5 +673,65 @@ void main() {
         expect(controller.isInventoryGridView, isTrue);
       },
     );
+
+    test(
+      'allows overriding product price in cart for a specific bill only',
+      () async {
+        final tempRoot = await Directory.systemTemp.createTemp('raheem_price_');
+        addTearDown(() async {
+          if (await tempRoot.exists()) {
+            await tempRoot.delete(recursive: true);
+          }
+        });
+        final appDb = AppDatabase(
+          overrideDataDirectoryPath: p.join(tempRoot.path, 'data'),
+        );
+        final repository = SqliteInventoryRepository(appDb);
+        final controller = ShopController(repository);
+        addTearDown(controller.dispose);
+        await controller.initialize();
+
+        await controller.addProduct(
+          name: 'LED Bulb 12W',
+          quantity: 10,
+          priceCode: 'LB12',
+          sellingPrice: 500,
+          wholesalePrice: 400,
+        );
+        final product = controller.allProducts.first;
+
+        // Bill 1: override unit price to 450 for 2 units
+        await controller.createCustomerSessionFromCard(name: 'Bill 1');
+        expect(controller.addToCart(product), isTrue);
+        controller.updateCartQuantity(product.id!, 2);
+        controller.updateCartItemPrice(product.id!, 450);
+
+        expect(controller.cartItems.first.hasCustomPrice, isTrue);
+        expect(controller.cartItems.first.unitPrice, 450);
+        expect(controller.cartTotalAmount, 900);
+
+        // Bill 2: still uses default sellingPrice (500)
+        await controller.createCustomerSessionFromCard(name: 'Bill 2');
+        expect(controller.addToCart(product), isTrue);
+        expect(controller.cartItems.first.hasCustomPrice, isFalse);
+        expect(controller.cartItems.first.unitPrice, 500);
+        expect(controller.cartTotalAmount, 500);
+
+        // Complete Bill 1 -> receipt uses custom price 450, master product stays 500
+        controller.switchCustomerCart(0);
+        final receipt1 = await controller.completeSale();
+        expect(receipt1.items.first.unitPrice, 450);
+        expect(receipt1.items.first.lineTotal, 900);
+        expect(receipt1.totalAmount, 900);
+        expect(controller.allProducts.first.sellingPrice, 500);
+
+        // Reset custom price test on Bill 2
+        controller.updateCartItemPrice(product.id!, 420);
+        expect(controller.cartItems.first.unitPrice, 420);
+        controller.updateCartItemPrice(product.id!, null);
+        expect(controller.cartItems.first.hasCustomPrice, isFalse);
+        expect(controller.cartItems.first.unitPrice, 500);
+      },
+    );
   });
 }

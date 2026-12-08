@@ -5,15 +5,22 @@ class CartItem {
     required this.product,
     required this.quantity,
     this.useWholesalePrice = false,
+    this.customPrice,
   });
 
   final Product product;
   final int quantity;
   final bool useWholesalePrice;
+  final double? customPrice;
 
-  double get unitPrice => (useWholesalePrice && product.wholesalePrice > 0)
-      ? product.wholesalePrice
-      : product.sellingPrice;
+  bool get hasCustomPrice => customPrice != null;
+
+  double get defaultUnitPrice =>
+      (useWholesalePrice && product.wholesalePrice > 0)
+          ? product.wholesalePrice
+          : product.sellingPrice;
+
+  double get unitPrice => customPrice ?? defaultUnitPrice;
 
   double get lineTotal => unitPrice * quantity;
 
@@ -21,11 +28,14 @@ class CartItem {
     Product? product,
     int? quantity,
     bool? useWholesalePrice,
+    double? customPrice,
+    bool clearCustomPrice = false,
   }) {
     return CartItem(
       product: product ?? this.product,
       quantity: quantity ?? this.quantity,
       useWholesalePrice: useWholesalePrice ?? this.useWholesalePrice,
+      customPrice: clearCustomPrice ? null : (customPrice ?? this.customPrice),
     );
   }
 }

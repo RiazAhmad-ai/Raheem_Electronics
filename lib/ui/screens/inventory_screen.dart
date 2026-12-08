@@ -74,6 +74,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
       priceCode: result.priceCode,
       sellingPrice: result.sellingPrice,
       wholesalePrice: result.wholesalePrice,
+      costPrice: result.costPrice,
+      category: result.category,
+      warranty: result.warranty,
       serialNumber: result.serialNumber,
       sourceImagePath: result.newSourceImagePath,
     );
@@ -101,6 +104,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
       priceCode: result.priceCode,
       sellingPrice: result.sellingPrice,
       wholesalePrice: result.wholesalePrice,
+      costPrice: result.costPrice,
+      category: result.category,
+      warranty: result.warranty,
       serialNumber: result.serialNumber,
     );
 
@@ -161,6 +167,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
       children: [
         _buildTopHeader(isGrid),
         _buildSummaryStrip(),
+        if (widget.controller.availableCategories.isNotEmpty)
+          _buildCategoryFilterBar(),
         Expanded(
           child: products.isEmpty
               ? _buildEmptyState()
@@ -266,6 +274,53 @@ class _InventoryScreenState extends State<InventoryScreen> {
             ],
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildCategoryFilterBar() {
+    final categories = widget.controller.availableCategories;
+    final selected = widget.controller.inventoryCategoryFilter;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 7),
+      decoration: const BoxDecoration(
+        color: Color(0xFFF8FAFC),
+        border: Border(bottom: BorderSide(color: AppTheme.borderSubtle)),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            const Icon(
+              Icons.category_outlined,
+              size: 15,
+              color: AppTheme.textSecondary,
+            ),
+            const SizedBox(width: 8),
+            ChoiceChip(
+              label: const Text('All Categories', style: TextStyle(fontSize: 12)),
+              selected: selected.isEmpty,
+              selectedColor: AppTheme.primaryLight,
+              visualDensity: VisualDensity.compact,
+              onSelected: (_) =>
+                  widget.controller.setInventoryCategoryFilter(''),
+            ),
+            const SizedBox(width: 6),
+            for (final cat in categories) ...[
+              ChoiceChip(
+                label: Text(cat, style: const TextStyle(fontSize: 12)),
+                selected: selected == cat,
+                selectedColor: AppTheme.primaryLight,
+                visualDensity: VisualDensity.compact,
+                onSelected: (_) => widget.controller.setInventoryCategoryFilter(
+                  selected == cat ? '' : cat,
+                ),
+              ),
+              const SizedBox(width: 6),
+            ],
+          ],
+        ),
       ),
     );
   }

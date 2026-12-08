@@ -25,9 +25,18 @@ class RaheemElectronicsApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Raheem Electronics',
+      title: 'Rahim Electronics',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
+      builder: (context, child) {
+        final mq = MediaQuery.of(context);
+        return MediaQuery(
+          data: mq.copyWith(
+            textScaler: const TextScaler.linear(0.92),
+          ),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       home: AppShell(controller: controller),
     );
   }

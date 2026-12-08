@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "Raheem Electronics" "\0"
-            VALUE "FileDescription", "Raheem Electronics" "\0"
+            VALUE "CompanyName", "Rahim Electronics" "\0"
+            VALUE "FileDescription", "Rahim Electronics" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "raheem_electronics" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 Raheem Electronics. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Rahim Electronics. All rights reserved." "\0"
             VALUE "OriginalFilename", "raheem_electronics.exe" "\0"
-            VALUE "ProductName", "Raheem Electronics" "\0"
+            VALUE "ProductName", "Rahim Electronics" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

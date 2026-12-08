@@ -427,7 +427,7 @@ class _CartDrawerState extends State<CartDrawer> {
               if (activeCart == null)
                 Expanded(
                   child: Center(
-                    child: Padding(
+                    child: SingleChildScrollView(
                       padding: const EdgeInsets.all(24),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -633,7 +633,7 @@ class _CartDrawerState extends State<CartDrawer> {
                   color: const Color(0xFFF1F5F9),
                   child: items.isEmpty
                       ? const Center(
-                          child: Padding(
+                          child: SingleChildScrollView(
                             padding: EdgeInsets.all(24),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
@@ -742,33 +742,51 @@ class _CartDrawerState extends State<CartDrawer> {
                                           ],
                                         ),
                                         const SizedBox(height: 4),
-                                        Row(
+                                        Wrap(
+                                          crossAxisAlignment:
+                                              WrapCrossAlignment.center,
+                                          spacing: 6,
+                                          runSpacing: 4,
                                           children: [
-                                            if (product
-                                                .priceCode.isNotEmpty) ...[
+                                            if (product.priceCode.isNotEmpty)
                                               PriceCodeTag(
                                                 code: product.priceCode,
                                                 compact: true,
                                               ),
-                                              const SizedBox(width: 6),
-                                            ],
-                                            Flexible(
-                                              child: Text(
-                                                '${formatCurrency(item.unitPrice)} / unit',
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                  fontSize: 12,
-                                                  fontWeight:
-                                                      item.useWholesalePrice
-                                                          ? FontWeight.w700
-                                                          : FontWeight.w500,
-                                                  color: item.useWholesalePrice
-                                                      ? const Color(0xFFB45309)
-                                                      : AppTheme.textSecondary,
+                                            _CartPriceField(
+                                              unitPrice: item.unitPrice,
+                                              isCustomPrice: item.hasCustomPrice,
+                                              isWholesale:
+                                                  item.useWholesalePrice,
+                                              onCommit: (price) => widget
+                                                  .controller
+                                                  .updateCartItemPrice(
+                                                    productId,
+                                                    price,
+                                                  ),
+                                            ),
+                                            if (item.hasCustomPrice)
+                                              Tooltip(
+                                                message:
+                                                    'Reset to default (${formatCurrency(item.defaultUnitPrice)})',
+                                                child: InkWell(
+                                                  borderRadius:
+                                                      BorderRadius.circular(6),
+                                                  onTap: () => widget.controller
+                                                      .updateCartItemPrice(
+                                                        productId,
+                                                        null,
+                                                      ),
+                                                  child: const Padding(
+                                                    padding: EdgeInsets.all(3),
+                                                    child: Icon(
+                                                      Icons.restart_alt_rounded,
+                                                      size: 16,
+                                                      color: AppTheme.primary,
+                                                    ),
+                                                  ),
                                                 ),
                                               ),
-                                            ),
                                           ],
                                         ),
                                         const SizedBox(height: 8),
@@ -1127,6 +1145,208 @@ class _CartDrawerState extends State<CartDrawer> {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+class _CartPriceField extends StatefulWidget {
+  const _CartPriceField({
+    required this.unitPrice,
+    required this.isCustomPrice,
+    required this.isWholesale,
+    required this.onCommit,
+  });
+
+  final double unitPrice;
+  final bool isCustomPrice;
+  final bool isWholesale;
+  final ValueChanged<double> onCommit;
+
+  @override
+  State<_CartPriceField> createState() => _CartPriceFieldState();
+}
+
+class _CartPriceFieldState extends State<_CartPriceField> {
+  late final TextEditingController _controller;
+  final FocusNode _focusNode = FocusNode();
+  bool _isEditing = false;
+
+  String _formatPriceText(double value) {
+    if (value == value.roundToDouble()) {
+      return value.toInt().toString();
+    }
+    return value.toStringAsFixed(2);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: _formatPriceText(widget.unitPrice));
+    _focusNode.addListener(_onFocusChange);
+  }
+
+  @override
+  void didUpdateWidget(covariant _CartPriceField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_isEditing && oldWidget.unitPrice != widget.unitPrice) {
+      _controller.text = _formatPriceText(widget.unitPrice);
+    }
+  }
+
+  @override
+  void dispose() {
+    _focusNode.removeListener(_onFocusChange);
+    _focusNode.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _startEditing() {
+    setState(() {
+      _isEditing = true;
+      _controller.text = _formatPriceText(widget.unitPrice);
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _focusNode.requestFocus();
+      _controller.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _controller.text.length,
+      );
+    });
+  }
+
+  void _onFocusChange() {
+    if (!_focusNode.hasFocus && _isEditing) {
+      _commit();
+    }
+  }
+
+  void _commit() {
+    final parsed = double.tryParse(_controller.text.trim());
+    if (mounted) {
+      setState(() => _isEditing = false);
+    }
+    if (parsed == null || parsed < 0) {
+      _controller.text = _formatPriceText(widget.unitPrice);
+      return;
+    }
+    if ((parsed - widget.unitPrice).abs() >= 0.001) {
+      widget.onCommit(parsed);
+    } else {
+      _controller.text = _formatPriceText(widget.unitPrice);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_isEditing) {
+      final priceColor = widget.isCustomPrice
+          ? AppTheme.primary
+          : (widget.isWholesale
+                ? const Color(0xFFB45309)
+                : AppTheme.textPrimary);
+
+      return Tooltip(
+        message: 'Click to change price for this bill',
+        child: Material(
+          color: widget.isCustomPrice
+              ? AppTheme.primaryLight.withValues(alpha: 0.5)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(6),
+          child: InkWell(
+            onTap: _startEditing,
+            borderRadius: BorderRadius.circular(6),
+            hoverColor: const Color(0xFFF1F5F9),
+            child: Container(
+              padding: EdgeInsets.symmetric(
+                horizontal: widget.isCustomPrice ? 6 : 4,
+                vertical: 2,
+              ),
+              decoration: widget.isCustomPrice
+                  ? BoxDecoration(
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        color: AppTheme.primary.withValues(alpha: 0.25),
+                      ),
+                    )
+                  : null,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    formatCurrency(widget.unitPrice),
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: priceColor,
+                    ),
+                  ),
+                  Text(
+                    ' / unit',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                      color: widget.isCustomPrice
+                          ? AppTheme.primary.withValues(alpha: 0.8)
+                          : AppTheme.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.edit_outlined,
+                    size: 12,
+                    color: widget.isCustomPrice
+                        ? AppTheme.primary
+                        : AppTheme.textSecondary.withValues(alpha: 0.7),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return SizedBox(
+      width: 100,
+      height: 28,
+      child: TextField(
+        controller: _controller,
+        focusNode: _focusNode,
+        textAlign: TextAlign.right,
+        textAlignVertical: TextAlignVertical.center,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        inputFormatters: [
+          FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
+        ],
+        style: const TextStyle(
+          fontWeight: FontWeight.w700,
+          fontSize: 12.5,
+          color: AppTheme.primary,
+        ),
+        decoration: const InputDecoration(
+          isDense: true,
+          filled: true,
+          fillColor: Colors.white,
+          prefixText: 'Rs ',
+          prefixStyle: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+            color: AppTheme.textSecondary,
+          ),
+          contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.all(Radius.circular(6)),
+            borderSide: BorderSide(color: AppTheme.primary),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.all(Radius.circular(6)),
+            borderSide: BorderSide(color: AppTheme.primary, width: 1.3),
+          ),
+        ),
+        onSubmitted: (_) => _commit(),
       ),
     );
   }

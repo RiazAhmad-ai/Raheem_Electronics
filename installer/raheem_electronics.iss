@@ -2,9 +2,9 @@
 ; 1. Run: flutter build windows --release
 ; 2. Open this file in Inno Setup Compiler and click Build -> Compile
 
-#define MyAppName "Raheem Electronics"
-#define MyAppVersion "0.1.0"
-#define MyAppPublisher "Raheem Electronics"
+#define MyAppName "Rahim Electronics"
+#define MyAppVersion "0.2.0"
+#define MyAppPublisher "Rahim Electronics"
 #define MyAppExeName "raheem_electronics.exe"
 
 [Setup]

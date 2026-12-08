@@ -19,7 +19,7 @@ enum BillTemplate {
 
 class BillSettings {
   const BillSettings({
-    this.shopName = 'Raheem Electronics',
+    this.shopName = 'Rahim Electronics',
     this.tagline = 'Sales, Spares & Electronics',
     this.phone = '',
     this.address = '',
@@ -52,7 +52,7 @@ class BillSettings {
   final String customLogoPath;
 
   String get effectiveShopName =>
-      shopName.trim().isEmpty ? 'Raheem Electronics' : shopName.trim();
+      shopName.trim().isEmpty ? 'Rahim Electronics' : shopName.trim();
 
   BillSettings copyWith({
     String? shopName,
@@ -81,8 +81,14 @@ class BillSettings {
   static Future<BillSettings> load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      final savedShopName = prefs.getString(_kShopName);
+      final resolvedShopName = (savedShopName == null ||
+              savedShopName.trim().isEmpty ||
+              savedShopName.trim() == 'Raheem Electronics')
+          ? 'Rahim Electronics'
+          : savedShopName;
       return BillSettings(
-        shopName: prefs.getString(_kShopName) ?? 'Raheem Electronics',
+        shopName: resolvedShopName,
         tagline: prefs.getString(_kTagline) ?? 'Sales, Spares & Electronics',
         phone: prefs.getString(_kPhone) ?? '',
         address: prefs.getString(_kAddress) ?? '',

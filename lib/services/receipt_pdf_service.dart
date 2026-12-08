@@ -113,7 +113,7 @@ class ReceiptPdfService {
     final logo = await _tryLoadLogo();
     final doc = pw.Document(
       title: 'Khata Statement - ${account.displayTitle}',
-      author: 'Raheem Electronics',
+      author: 'Rahim Electronics',
     );
 
     doc.addPage(
@@ -135,7 +135,7 @@ class ReceiptPdfService {
                     crossAxisAlignment: pw.CrossAxisAlignment.start,
                     children: [
                       pw.Text(
-                        'RAHEEM ELECTRONICS',
+                        'RAHIM ELECTRONICS',
                         style: pw.TextStyle(
                           fontSize: 18,
                           fontWeight: pw.FontWeight.bold,
@@ -409,6 +409,15 @@ class ReceiptPdfService {
                     color: PdfColors.grey700,
                   ),
                 ),
+                if (line.warranty.isNotEmpty)
+                  pw.Text(
+                    'Warranty: ${line.warranty}',
+                    style: pw.TextStyle(
+                      fontSize: 6.5,
+                      fontWeight: pw.FontWeight.bold,
+                      color: PdfColors.grey800,
+                    ),
+                  ),
               ],
             ),
           ),
@@ -524,20 +533,25 @@ class ReceiptPdfService {
 
     final data = receipt.items
         .map(
-          (line) => settings.showPriceCode
-              ? [
-                  line.productName,
-                  line.priceCode.isEmpty ? '-' : line.priceCode,
-                  '${line.quantity}',
-                  formatCurrency(line.unitPrice),
-                  formatCurrency(line.lineTotal),
-                ]
-              : [
-                  line.productName,
-                  '${line.quantity}',
-                  formatCurrency(line.unitPrice),
-                  formatCurrency(line.lineTotal),
-                ],
+          (line) {
+            final itemTitle = line.warranty.isNotEmpty
+                ? '${line.productName}\n(Warranty: ${line.warranty})'
+                : line.productName;
+            return settings.showPriceCode
+                ? [
+                    itemTitle,
+                    line.priceCode.isEmpty ? '-' : line.priceCode,
+                    '${line.quantity}',
+                    formatCurrency(line.unitPrice),
+                    formatCurrency(line.lineTotal),
+                  ]
+                : [
+                    itemTitle,
+                    '${line.quantity}',
+                    formatCurrency(line.unitPrice),
+                    formatCurrency(line.lineTotal),
+                  ];
+          },
         )
         .toList();
 

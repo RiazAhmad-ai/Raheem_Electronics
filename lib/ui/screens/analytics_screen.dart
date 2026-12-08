@@ -4,11 +4,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/formatters.dart';
 import '../../domain/models/audit_log_entry.dart';
 import '../../domain/models/sale_receipt.dart';
+import '../../domain/models/shop_expense.dart';
 import '../../state/shop_controller.dart';
 import '../theme/app_theme.dart';
 import '../widgets/security_pin_dialog.dart';
 
-enum _AnalyticsTab { overview, closing, audit }
+enum _AnalyticsTab { overview, expenses, closing, audit }
 
 class AnalyticsScreen extends StatefulWidget {
   const AnalyticsScreen({super.key, required this.controller});
@@ -24,12 +25,21 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
   String _auditCategory = 'all';
   final TextEditingController _actualCashController = TextEditingController();
   final TextEditingController _closingNoteController = TextEditingController();
+  final TextEditingController _expenseTitleController = TextEditingController();
+  final TextEditingController _expenseAmountController =
+      TextEditingController();
+  final TextEditingController _expenseNotesController = TextEditingController();
+  String _expenseCategory = 'General';
   bool _isSavingClosing = false;
+  bool _isSavingExpense = false;
 
   @override
   void dispose() {
     _actualCashController.dispose();
     _closingNoteController.dispose();
+    _expenseTitleController.dispose();
+    _expenseAmountController.dispose();
+    _expenseNotesController.dispose();
     super.dispose();
   }
 
@@ -324,11 +334,409 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                   ],
                 ),
               ),
+            _AnalyticsTab.expenses => _buildExpensesAndProfitView(
+                todayStart,
+                monthStart,
+                receipts,
+                controller.allExpenses,
+              ),
             _AnalyticsTab.closing => _buildDayClosingView(todayStart, receipts),
             _AnalyticsTab.audit => _buildAuditLogView(),
           },
         ),
       ],
+    );
+  }
+
+  double _computeGrossProfit(Iterable<SaleReceipt> receipts) {
+    double profit = 0;
+    for (final r in receipts) {
+      double receiptGross = 0;
+      bool anyCost = false;
+      for (final line in r.items) {
+        if (line.unitCost > 0) {
+          anyCost = true;
+          receiptGross += line.netProfit;
+        }
+      }
+      if (anyCost) {
+        profit += receiptGross - r.discount;
+      }
+    }
+    return profit;
+  }
+
+  Future<void> _handleAddExpense() async {
+    final title = _expenseTitleController.text.trim();
+    final amount = double.tryParse(_expenseAmountController.text.trim()) ?? 0;
+    if (title.isEmpty || amount <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Please enter an expense title and valid amount.'),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+      return;
+    }
+    setState(() => _isSavingExpense = true);
+    try {
+      await widget.controller.addExpense(
+        title: title,
+        category: _expenseCategory,
+        amount: amount,
+        notes: _expenseNotesController.text.trim(),
+      );
+      _expenseTitleController.clear();
+      _expenseAmountController.clear();
+      _expenseNotesController.clear();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Expense "$title" (${formatCurrency(amount)}) added.'),
+          backgroundColor: AppTheme.primary,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isSavingExpense = false);
+    }
+  }
+
+  Widget _buildExpensesAndProfitView(
+    DateTime todayStart,
+    DateTime monthStart,
+    List<SaleReceipt> receipts,
+    List<ShopExpense> expenses,
+  ) {
+    final todayReceipts =
+        receipts.where((r) => !r.createdAt.isBefore(todayStart));
+    final monthReceipts =
+        receipts.where((r) => !r.createdAt.isBefore(monthStart));
+
+    final todayGrossProfit = _computeGrossProfit(todayReceipts);
+    final monthGrossProfit = _computeGrossProfit(monthReceipts);
+    final allGrossProfit = _computeGrossProfit(receipts);
+
+    final todayExpenses = expenses
+        .where((e) => !e.createdAt.isBefore(todayStart))
+        .fold(0.0, (s, e) => s + e.amount);
+    final monthExpenses = expenses
+        .where((e) => !e.createdAt.isBefore(monthStart))
+        .fold(0.0, (s, e) => s + e.amount);
+    final allExpenses = expenses.fold(0.0, (s, e) => s + e.amount);
+
+    final todayNetProfit = todayGrossProfit - todayExpenses;
+    final monthNetProfit = monthGrossProfit - monthExpenses;
+    final allNetProfit = allGrossProfit - allExpenses;
+
+    const expenseCategories = [
+      'General',
+      'Electricity',
+      'Rent',
+      'Tea & Food',
+      'Delivery',
+      'Staff',
+      'Maintenance',
+    ];
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 16,
+            runSpacing: 16,
+            children: [
+              SizedBox(
+                width: 260,
+                child: _AnalyticsStatCard(
+                  title: "Today's Net Profit",
+                  value: formatCurrency(todayNetProfit),
+                  subtitle:
+                      'Gross: ${formatCurrency(todayGrossProfit)}  •  Exp: ${formatCurrency(todayExpenses)}',
+                  icon: Icons.trending_up_rounded,
+                  color: todayNetProfit >= 0
+                      ? const Color(0xFF15803D)
+                      : Colors.red.shade700,
+                  bgColor: todayNetProfit >= 0
+                      ? const Color(0xFFDCFCE7)
+                      : const Color(0xFFFEE2E2),
+                ),
+              ),
+              SizedBox(
+                width: 260,
+                child: _AnalyticsStatCard(
+                  title: "This Month's Net Profit",
+                  value: formatCurrency(monthNetProfit),
+                  subtitle:
+                      'Gross: ${formatCurrency(monthGrossProfit)}  •  Exp: ${formatCurrency(monthExpenses)}',
+                  icon: Icons.calendar_month_rounded,
+                  color: monthNetProfit >= 0
+                      ? AppTheme.primary
+                      : Colors.red.shade700,
+                  bgColor: monthNetProfit >= 0
+                      ? AppTheme.primaryLight
+                      : const Color(0xFFFEE2E2),
+                ),
+              ),
+              SizedBox(
+                width: 260,
+                child: _AnalyticsStatCard(
+                  title: 'All-Time Net Profit',
+                  value: formatCurrency(allNetProfit),
+                  subtitle:
+                      'Gross: ${formatCurrency(allGrossProfit)}  •  Exp: ${formatCurrency(allExpenses)}',
+                  icon: Icons.savings_outlined,
+                  color: allNetProfit >= 0
+                      ? const Color(0xFF0369A1)
+                      : Colors.red.shade700,
+                  bgColor: allNetProfit >= 0
+                      ? const Color(0xFFE0F2FE)
+                      : const Color(0xFFFEE2E2),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF0FDF4),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: AppTheme.primary.withValues(alpha: 0.25),
+              ),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.info_outline_rounded,
+                    size: 18, color: AppTheme.primary),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Tip: Add "Purchase / Cost Price" on your products in Inventory to automatically track exact profit on every bill.',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: AppTheme.textPrimary,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppTheme.borderSubtle),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Record Daily Shop Expense',
+                  style: TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  crossAxisAlignment: WrapCrossAlignment.end,
+                  children: [
+                    SizedBox(
+                      width: 240,
+                      child: TextField(
+                        controller: _expenseTitleController,
+                        decoration: const InputDecoration(
+                          labelText: 'Expense Title *',
+                          hintText: 'e.g. Electricity Bill, Tea',
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 170,
+                      child: DropdownButtonFormField<String>(
+                        initialValue: _expenseCategory,
+                        decoration: const InputDecoration(
+                          labelText: 'Category',
+                          isDense: true,
+                        ),
+                        items: expenseCategories
+                            .map(
+                              (c) => DropdownMenuItem(
+                                value: c,
+                                child: Text(c),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (v) {
+                          if (v != null) setState(() => _expenseCategory = v);
+                        },
+                      ),
+                    ),
+                    SizedBox(
+                      width: 160,
+                      child: TextField(
+                        controller: _expenseAmountController,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(
+                            RegExp(r'^\d*\.?\d{0,2}'),
+                          ),
+                        ],
+                        decoration: const InputDecoration(
+                          labelText: 'Amount *',
+                          prefixText: 'Rs. ',
+                          isDense: true,
+                        ),
+                        onSubmitted: (_) => _handleAddExpense(),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 220,
+                      child: TextField(
+                        controller: _expenseNotesController,
+                        decoration: const InputDecoration(
+                          labelText: 'Notes (Optional)',
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    FilledButton.icon(
+                      onPressed: _isSavingExpense ? null : _handleAddExpense,
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: Text(_isSavingExpense ? 'Saving...' : 'Add Expense'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppTheme.borderSubtle),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
+                  child: Row(
+                    children: [
+                      Text(
+                        'Expense History (${expenses.length})',
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.textPrimary,
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        'Total: ${formatCurrency(allExpenses)}',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.red.shade700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1, color: AppTheme.borderSubtle),
+                if (expenses.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(28),
+                    child: Center(
+                      child: Text(
+                        'No shop expenses recorded yet.',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  ListView.separated(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: expenses.length,
+                    separatorBuilder: (_, _) =>
+                        const Divider(height: 1, color: AppTheme.borderSubtle),
+                    itemBuilder: (context, index) {
+                      final exp = expenses[index];
+                      return ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: const Color(0xFFFEF2F2),
+                          child: Icon(
+                            Icons.receipt_outlined,
+                            size: 18,
+                            color: Colors.red.shade700,
+                          ),
+                        ),
+                        title: Text(
+                          exp.title,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                          ),
+                        ),
+                        subtitle: Text(
+                          [
+                            exp.category,
+                            formatDateTime(exp.createdAt),
+                            if (exp.notes.isNotEmpty) exp.notes,
+                          ].join(' • '),
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              '- ${formatCurrency(exp.amount)}',
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.red.shade700,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            IconButton(
+                              tooltip: 'Delete expense',
+                              onPressed: exp.id == null
+                                  ? null
+                                  : () => widget.controller
+                                      .deleteExpense(exp.id!),
+                              icon: const Icon(
+                                Icons.delete_outline_rounded,
+                                size: 19,
+                                color: Colors.redAccent,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -760,6 +1168,11 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                 value: _AnalyticsTab.overview,
                 icon: Icon(Icons.analytics_outlined, size: 17),
                 label: Text('Overview'),
+              ),
+              ButtonSegment(
+                value: _AnalyticsTab.expenses,
+                icon: Icon(Icons.account_balance_wallet_outlined, size: 17),
+                label: Text('Profit & Expenses'),
               ),
               ButtonSegment(
                 value: _AnalyticsTab.closing,

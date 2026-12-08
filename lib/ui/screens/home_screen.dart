@@ -103,6 +103,8 @@ class _HomeScreenState extends State<HomeScreen> {
       children: [
         _buildTopHeader(products.length, isGrid),
         _buildActiveCustomersBar(),
+        if (widget.controller.availableCategories.isNotEmpty)
+          _buildCategoryFilterBar(),
         Expanded(
           child: products.isEmpty
               ? _buildEmptyState()
@@ -111,6 +113,52 @@ class _HomeScreenState extends State<HomeScreen> {
               : _buildListView(products),
         ),
       ],
+    );
+  }
+
+  Widget _buildCategoryFilterBar() {
+    final categories = widget.controller.availableCategories;
+    final selected = widget.controller.homeCategoryFilter;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 7),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(bottom: BorderSide(color: AppTheme.borderSubtle)),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            const Icon(
+              Icons.category_outlined,
+              size: 15,
+              color: AppTheme.textSecondary,
+            ),
+            const SizedBox(width: 8),
+            ChoiceChip(
+              label: const Text('All Categories', style: TextStyle(fontSize: 12)),
+              selected: selected.isEmpty,
+              selectedColor: AppTheme.primaryLight,
+              visualDensity: VisualDensity.compact,
+              onSelected: (_) => widget.controller.setHomeCategoryFilter(''),
+            ),
+            const SizedBox(width: 6),
+            for (final cat in categories) ...[
+              ChoiceChip(
+                label: Text(cat, style: const TextStyle(fontSize: 12)),
+                selected: selected == cat,
+                selectedColor: AppTheme.primaryLight,
+                visualDensity: VisualDensity.compact,
+                onSelected: (_) => widget.controller.setHomeCategoryFilter(
+                  selected == cat ? '' : cat,
+                ),
+              ),
+              const SizedBox(width: 6),
+            ],
+          ],
+        ),
+      ),
     );
   }
 

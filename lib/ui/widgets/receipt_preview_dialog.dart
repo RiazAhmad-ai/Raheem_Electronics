@@ -331,6 +331,15 @@ class _ReceiptPreviewDialogState extends State<ReceiptPreviewDialog> {
                                   color: AppTheme.textSecondary,
                                 ),
                               ),
+                              if (line.warranty.isNotEmpty)
+                                Text(
+                                  'Warranty: ${line.warranty}',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppTheme.primary,
+                                  ),
+                                ),
                             ],
                           ),
                         ),

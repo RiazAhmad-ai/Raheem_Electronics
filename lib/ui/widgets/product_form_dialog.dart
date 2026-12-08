@@ -17,6 +17,9 @@ class ProductFormResult {
     required this.priceCode,
     required this.sellingPrice,
     this.wholesalePrice = 0.0,
+    this.costPrice = 0.0,
+    this.category = '',
+    this.warranty = '',
     this.serialNumber = '',
     this.newSourceImagePath,
     this.removeImage = false,
@@ -27,6 +30,9 @@ class ProductFormResult {
   final String priceCode;
   final double sellingPrice;
   final double wholesalePrice;
+  final double costPrice;
+  final String category;
+  final String warranty;
   final String serialNumber;
   final String? newSourceImagePath;
   final bool removeImage;
@@ -53,6 +59,9 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
   late final TextEditingController _codeController;
   late final TextEditingController _priceController;
   late final TextEditingController _wholesaleController;
+  late final TextEditingController _costController;
+  late final TextEditingController _categoryController;
+  late final TextEditingController _warrantyController;
   late final TextEditingController _qtyController;
 
   final _nameFocus = FocusNode();
@@ -60,6 +69,9 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
   final _codeFocus = FocusNode();
   final _priceFocus = FocusNode();
   final _wholesaleFocus = FocusNode();
+  final _costFocus = FocusNode();
+  final _categoryFocus = FocusNode();
+  final _warrantyFocus = FocusNode();
   final _qtyFocus = FocusNode();
 
   String? _pickedImagePath;
@@ -88,6 +100,15 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
                 ? product.wholesalePrice.toInt().toString()
                 : product.wholesalePrice.toStringAsFixed(2)),
     );
+    _costController = TextEditingController(
+      text: (product == null || product.costPrice <= 0)
+          ? ''
+          : (product.costPrice == product.costPrice.roundToDouble()
+                ? product.costPrice.toInt().toString()
+                : product.costPrice.toStringAsFixed(2)),
+    );
+    _categoryController = TextEditingController(text: product?.category ?? '');
+    _warrantyController = TextEditingController(text: product?.warranty ?? '');
     _qtyController = TextEditingController(
       text: product?.quantity.toString() ?? '1',
     );
@@ -100,12 +121,18 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
     _codeController.dispose();
     _priceController.dispose();
     _wholesaleController.dispose();
+    _costController.dispose();
+    _categoryController.dispose();
+    _warrantyController.dispose();
     _qtyController.dispose();
     _nameFocus.dispose();
     _serialFocus.dispose();
     _codeFocus.dispose();
     _priceFocus.dispose();
     _wholesaleFocus.dispose();
+    _costFocus.dispose();
+    _categoryFocus.dispose();
+    _warrantyFocus.dispose();
     _qtyFocus.dispose();
     super.dispose();
   }
@@ -153,6 +180,9 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
     final sellingPrice = double.tryParse(_priceController.text.trim()) ?? 0;
     final wholesalePrice =
         double.tryParse(_wholesaleController.text.trim()) ?? 0;
+    final costPrice = double.tryParse(_costController.text.trim()) ?? 0;
+    final category = _categoryController.text.trim();
+    final warranty = _warrantyController.text.trim();
     final quantity = int.tryParse(_qtyController.text.trim()) ?? 0;
 
     Navigator.of(context).pop(
@@ -162,6 +192,9 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
         priceCode: priceCode,
         sellingPrice: sellingPrice,
         wholesalePrice: wholesalePrice < 0 ? 0 : wholesalePrice,
+        costPrice: costPrice < 0 ? 0 : costPrice,
+        category: category,
+        warranty: warranty,
         serialNumber: serialNumber,
         newSourceImagePath: _pickedImagePath,
         removeImage: _removeExistingImage,
@@ -535,32 +568,121 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
                           ],
                         ),
                         const SizedBox(height: 14),
-                        ArrowNavigableField(
-                          previousFocus: _wholesaleFocus,
-                          child: TextFormField(
-                            controller: _qtyController,
-                            focusNode: _qtyFocus,
-                            onFieldSubmitted: (_) => _submit(),
-                            keyboardType: TextInputType.number,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.digitsOnly,
-                            ],
-                            decoration: const InputDecoration(
-                              labelText: 'Quantity (Stock)',
-                              hintText: 'e.g. 10 (Optional)',
-                              prefixIcon: Icon(Icons.layers_outlined),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: ArrowNavigableField(
+                                previousFocus: _wholesaleFocus,
+                                nextFocus: _qtyFocus,
+                                child: TextFormField(
+                                  controller: _costController,
+                                  focusNode: _costFocus,
+                                  textInputAction: TextInputAction.next,
+                                  onFieldSubmitted: (_) =>
+                                      _qtyFocus.requestFocus(),
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                        decimal: true,
+                                      ),
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.allow(
+                                      RegExp(r'^\d*\.?\d{0,2}'),
+                                    ),
+                                  ],
+                                  decoration: const InputDecoration(
+                                    labelText: 'Purchase / Cost Price',
+                                    hintText: 'Optional (for profit)',
+                                    prefixText: 'Rs. ',
+                                  ),
+                                  validator: (val) {
+                                    if (val == null || val.trim().isEmpty) {
+                                      return null;
+                                    }
+                                    final parsed = double.tryParse(val.trim());
+                                    if (parsed == null || parsed < 0) {
+                                      return 'Enter valid cost';
+                                    }
+                                    return null;
+                                  },
+                                ),
+                              ),
                             ),
-                            validator: (val) {
-                              if (val == null || val.trim().isEmpty) {
-                                return null;
-                              }
-                              final parsed = int.tryParse(val.trim());
-                              if (parsed == null || parsed < 0) {
-                                return 'Enter valid qty';
-                              }
-                              return null;
-                            },
-                          ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: ArrowNavigableField(
+                                previousFocus: _costFocus,
+                                nextFocus: _categoryFocus,
+                                child: TextFormField(
+                                  controller: _qtyController,
+                                  focusNode: _qtyFocus,
+                                  textInputAction: TextInputAction.next,
+                                  onFieldSubmitted: (_) =>
+                                      _categoryFocus.requestFocus(),
+                                  keyboardType: TextInputType.number,
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.digitsOnly,
+                                  ],
+                                  decoration: const InputDecoration(
+                                    labelText: 'Quantity (Stock)',
+                                    hintText: 'e.g. 10',
+                                    prefixIcon: Icon(Icons.layers_outlined),
+                                  ),
+                                  validator: (val) {
+                                    if (val == null || val.trim().isEmpty) {
+                                      return null;
+                                    }
+                                    final parsed = int.tryParse(val.trim());
+                                    if (parsed == null || parsed < 0) {
+                                      return 'Enter valid qty';
+                                    }
+                                    return null;
+                                  },
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: ArrowNavigableField(
+                                previousFocus: _qtyFocus,
+                                nextFocus: _warrantyFocus,
+                                child: TextFormField(
+                                  controller: _categoryController,
+                                  focusNode: _categoryFocus,
+                                  textInputAction: TextInputAction.next,
+                                  onFieldSubmitted: (_) =>
+                                      _warrantyFocus.requestFocus(),
+                                  textCapitalization: TextCapitalization.words,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Category / Brand',
+                                    hintText: 'e.g. LED Bulbs, Fans',
+                                    prefixIcon: Icon(Icons.category_outlined),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: ArrowNavigableField(
+                                previousFocus: _categoryFocus,
+                                child: TextFormField(
+                                  controller: _warrantyController,
+                                  focusNode: _warrantyFocus,
+                                  onFieldSubmitted: (_) => _submit(),
+                                  textCapitalization: TextCapitalization.words,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Warranty (Optional)',
+                                    hintText: 'e.g. 1 Year, 6 Months',
+                                    prefixIcon:
+                                        Icon(Icons.verified_user_outlined),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),

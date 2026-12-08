@@ -67,7 +67,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   BillSettings _draftBillSettings() {
     return BillSettings(
       shopName: _shopNameCtrl.text.trim().isEmpty
-          ? 'Raheem Electronics'
+          ? 'Rahim Electronics'
           : _shopNameCtrl.text.trim(),
       tagline: _taglineCtrl.text.trim(),
       phone: _phoneCtrl.text.trim(),

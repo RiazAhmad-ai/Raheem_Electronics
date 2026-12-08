@@ -6,12 +6,12 @@ import '../../state/shop_controller.dart';
 import '../shortcuts/app_shortcuts.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_sidebar.dart';
-import '../widgets/cart_drawer.dart';
 import '../widgets/customer_dialogs.dart';
 import '../widgets/keyboard_shortcuts_dialog.dart';
 import '../widgets/raheem_logo.dart';
 import '../widgets/update_dialog.dart';
 import 'analytics_screen.dart';
+import 'cart_screen.dart';
 import 'home_screen.dart';
 import 'inventory_screen.dart';
 import 'khata_screen.dart';
@@ -30,20 +30,71 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final ShortcutDispatcher _shortcutDispatcher = ShortcutDispatcher();
+  final FocusNode _shellFocusNode = FocusNode(debugLabel: 'AppShellRoot');
+  AppTab? _lastTab;
   bool _didCheckUpdatesOnStartup = false;
   bool _isCheckingUpdates = false;
+  bool _focusRestoreScheduled = false;
 
   @override
   void initState() {
     super.initState();
-    widget.controller.addListener(_maybeCheckStartupUpdate);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeCheckStartupUpdate());
+    _lastTab = widget.controller.selectedTab;
+    widget.controller.addListener(_onControllerChanged);
+    FocusManager.instance.addListener(_ensureShellFocus);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _maybeCheckStartupUpdate();
+      _restoreShellFocusIfNeeded();
+    });
   }
 
   @override
   void dispose() {
-    widget.controller.removeListener(_maybeCheckStartupUpdate);
+    FocusManager.instance.removeListener(_ensureShellFocus);
+    widget.controller.removeListener(_onControllerChanged);
+    _shellFocusNode.dispose();
     super.dispose();
+  }
+
+  void _onControllerChanged() {
+    _maybeCheckStartupUpdate();
+    if (_lastTab != widget.controller.selectedTab) {
+      _lastTab = widget.controller.selectedTab;
+      _scheduleShellFocusRestore();
+    }
+  }
+
+  void _ensureShellFocus() {
+    if (!mounted) return;
+    final primary = FocusManager.instance.primaryFocus;
+    final isInsideShell = primary != null &&
+        (primary == _shellFocusNode ||
+            primary.ancestors.contains(_shellFocusNode));
+    if (!isInsideShell) {
+      _scheduleShellFocusRestore();
+    }
+  }
+
+  void _scheduleShellFocusRestore() {
+    if (_focusRestoreScheduled || !mounted) return;
+    _focusRestoreScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _focusRestoreScheduled = false;
+      _restoreShellFocusIfNeeded();
+    });
+  }
+
+  void _restoreShellFocusIfNeeded() {
+    if (!mounted) return;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return;
+    final primary = FocusManager.instance.primaryFocus;
+    final isInsideShell = primary != null &&
+        (primary == _shellFocusNode ||
+            primary.ancestors.contains(_shellFocusNode));
+    if (!isInsideShell && _shellFocusNode.canRequestFocus) {
+      _shellFocusNode.requestFocus();
+    }
   }
 
   Future<void> _maybeCheckStartupUpdate() async {
@@ -92,16 +143,14 @@ class _AppShellState extends State<AppShell> {
   }
 
   void _openCart() {
-    _scaffoldKey.currentState?.openEndDrawer();
+    widget.controller.setTab(AppTab.cart);
   }
 
   void _toggleCart() {
-    final scaffold = _scaffoldKey.currentState;
-    if (scaffold == null) return;
-    if (scaffold.isEndDrawerOpen) {
-      Navigator.of(context).pop();
+    if (widget.controller.selectedTab == AppTab.cart) {
+      widget.controller.setTab(AppTab.home);
     } else {
-      scaffold.openEndDrawer();
+      widget.controller.setTab(AppTab.cart);
     }
   }
 
@@ -131,12 +180,14 @@ class _AppShellState extends State<AppShell> {
   }
 
   void _handleEscape() {
-    final scaffold = _scaffoldKey.currentState;
-    if (scaffold?.isEndDrawerOpen == true) {
-      Navigator.of(context).pop();
+    final focus = FocusManager.instance.primaryFocus;
+    if (focus != null && focus != _shellFocusNode) {
+      _shellFocusNode.requestFocus();
       return;
     }
-    FocusManager.instance.primaryFocus?.unfocus();
+    if (widget.controller.selectedTab == AppTab.cart) {
+      widget.controller.setTab(AppTab.home);
+    }
   }
 
   void _showHelp() {
@@ -229,13 +280,10 @@ class _AppShellState extends State<AppShell> {
         return CallbackShortcuts(
           bindings: _buildShortcutBindings(),
           child: Focus(
+            focusNode: _shellFocusNode,
             autofocus: true,
             child: Scaffold(
               key: _scaffoldKey,
-              endDrawer: CartDrawer(
-                controller: widget.controller,
-                shortcutDispatcher: _shortcutDispatcher,
-              ),
               body: widget.controller.isLoading
                   ? const _BrandedLoadingView()
                   : widget.controller.errorMessage != null
@@ -267,7 +315,7 @@ class _AppShellState extends State<AppShell> {
                       : LayoutBuilder(
                           builder: (context, constraints) {
                             final sidebarWidth =
-                                constraints.maxWidth < 960 ? 208.0 : 244.0;
+                                constraints.maxWidth < 960 ? 196.0 : 224.0;
                             return Row(
                               children: [
                                 AppSidebar(
@@ -277,6 +325,8 @@ class _AppShellState extends State<AppShell> {
                                   isCheckingUpdates: _isCheckingUpdates,
                                   isDatabaseActive:
                                       widget.controller.errorMessage == null,
+                                  cartItemCount:
+                                      widget.controller.cartTotalUnits,
                                   width: sidebarWidth,
                                 ),
                                 Expanded(
@@ -284,6 +334,10 @@ class _AppShellState extends State<AppShell> {
                                     AppTab.home => HomeScreen(
                                         controller: widget.controller,
                                         onOpenCart: _openCart,
+                                        shortcutDispatcher: _shortcutDispatcher,
+                                      ),
+                                    AppTab.cart => CartScreen(
+                                        controller: widget.controller,
                                         shortcutDispatcher: _shortcutDispatcher,
                                       ),
                                     AppTab.inventory => InventoryScreen(
@@ -330,7 +384,7 @@ class _BrandedLoadingView extends StatelessWidget {
           RaheemLogo(size: 72, borderRadius: 16),
           SizedBox(height: 16),
           Text(
-            'Raheem Electronics',
+            'Rahim Electronics',
             style: TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.w800,

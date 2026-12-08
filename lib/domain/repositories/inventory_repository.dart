@@ -5,6 +5,7 @@ import '../models/khata_account.dart';
 import '../models/khata_entry.dart';
 import '../models/product.dart';
 import '../models/sale_receipt.dart';
+import '../models/shop_expense.dart';
 
 /// Abstract storage contract so the UI and business logic remain decoupled
 /// from SQLite and can be moved to another database engine in the future.
@@ -23,6 +24,9 @@ abstract class InventoryRepository {
     required String priceCode,
     required double sellingPrice,
     double wholesalePrice = 0,
+    double costPrice = 0,
+    String category = '',
+    String warranty = '',
     String serialNumber = '',
     String? sourceImagePath,
   });
@@ -132,6 +136,17 @@ abstract class InventoryRepository {
     required int totalBills,
     String notes = '',
   });
+
+  Future<List<ShopExpense>> getAllExpenses();
+
+  Future<ShopExpense> addExpense({
+    required String title,
+    String category = 'General',
+    required double amount,
+    String notes = '',
+  });
+
+  Future<void> deleteExpense(int id);
 
   String? resolveImageFilePath(String? relativePath);
 

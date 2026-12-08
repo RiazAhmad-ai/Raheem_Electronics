@@ -7,16 +7,16 @@ import 'package:sqlite3/sqlite3.dart';
 
 /// Manages the standalone, portable SQLite database and media directory.
 ///
-/// The database file (`raheem_electronics.db`) and `images/` folder live in
+/// The database file (`rahim_electronics.db`) and `images/` folder live in
 /// a separate folder outside the application binary so the user can easily
 /// back up or move the entire data folder to another location or PC.
 class AppDatabase {
   AppDatabase({this.overrideDataDirectoryPath});
 
   static const String _prefsKeyDataDir = 'raheem_electronics_data_dir';
-  static const String databaseFileName = 'raheem_electronics.db';
+  static const String databaseFileName = 'rahim_electronics.db';
   static const String imagesFolderName = 'images';
-  static const String defaultFolderName = 'RaheemElectronicsData';
+  static const String defaultFolderName = 'RahimElectronicsData';
 
   final String? overrideDataDirectoryPath;
 
@@ -87,6 +87,9 @@ class AppDatabase {
         price_code TEXT NOT NULL DEFAULT '',
         selling_price REAL NOT NULL DEFAULT 0,
         wholesale_price REAL NOT NULL DEFAULT 0,
+        cost_price REAL NOT NULL DEFAULT 0,
+        category TEXT NOT NULL DEFAULT '',
+        warranty TEXT NOT NULL DEFAULT '',
         serial_number TEXT NOT NULL DEFAULT '',
         image_path TEXT,
         created_at TEXT NOT NULL,
@@ -191,6 +194,17 @@ class AppDatabase {
     ''');
 
     database.execute('''
+      CREATE TABLE IF NOT EXISTS expenses (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT 'General',
+        amount REAL NOT NULL,
+        notes TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+    ''');
+
+    database.execute('''
       CREATE TABLE IF NOT EXISTS sale_items (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         sale_id INTEGER NOT NULL,
@@ -198,6 +212,8 @@ class AppDatabase {
         product_name TEXT NOT NULL,
         price_code TEXT NOT NULL,
         unit_price REAL NOT NULL,
+        unit_cost REAL NOT NULL DEFAULT 0,
+        warranty TEXT NOT NULL DEFAULT '',
         quantity INTEGER NOT NULL,
         line_total REAL NOT NULL,
         returned_quantity INTEGER NOT NULL DEFAULT 0,
@@ -246,6 +262,21 @@ class AppDatabase {
         "ALTER TABLE products ADD COLUMN serial_number TEXT NOT NULL DEFAULT '';",
       );
     }
+    if (!existingCols.contains('cost_price')) {
+      database.execute(
+        'ALTER TABLE products ADD COLUMN cost_price REAL NOT NULL DEFAULT 0;',
+      );
+    }
+    if (!existingCols.contains('category')) {
+      database.execute(
+        "ALTER TABLE products ADD COLUMN category TEXT NOT NULL DEFAULT '';",
+      );
+    }
+    if (!existingCols.contains('warranty')) {
+      database.execute(
+        "ALTER TABLE products ADD COLUMN warranty TEXT NOT NULL DEFAULT '';",
+      );
+    }
   }
 
   void _ensureKhataEntriesColumns(Database database) {
@@ -275,6 +306,16 @@ class AppDatabase {
     if (!existingCols.contains('returned_quantity')) {
       database.execute(
         'ALTER TABLE sale_items ADD COLUMN returned_quantity INTEGER NOT NULL DEFAULT 0;',
+      );
+    }
+    if (!existingCols.contains('unit_cost')) {
+      database.execute(
+        'ALTER TABLE sale_items ADD COLUMN unit_cost REAL NOT NULL DEFAULT 0;',
+      );
+    }
+    if (!existingCols.contains('warranty')) {
+      database.execute(
+        "ALTER TABLE sale_items ADD COLUMN warranty TEXT NOT NULL DEFAULT '';",
       );
     }
   }

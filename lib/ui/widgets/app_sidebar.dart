@@ -12,6 +12,7 @@ class AppSidebar extends StatelessWidget {
     this.onCheckUpdates,
     this.isCheckingUpdates = false,
     this.isDatabaseActive = true,
+    this.cartItemCount = 0,
     this.width = 244,
   });
 
@@ -20,6 +21,7 @@ class AppSidebar extends StatelessWidget {
   final VoidCallback? onCheckUpdates;
   final bool isCheckingUpdates;
   final bool isDatabaseActive;
+  final int cartItemCount;
   final double width;
 
   @override
@@ -54,7 +56,7 @@ class AppSidebar extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Raheem Electronics',
+                        'Rahim Electronics',
                         style: TextStyle(
                           color: Colors.white,
                           fontSize: 14.5,
@@ -104,6 +106,15 @@ class AppSidebar extends StatelessWidget {
                     shortcutHint: 'Ctrl+1',
                     selected: selectedTab == AppTab.home,
                     onTap: () => onSelectTab(AppTab.home),
+                  ),
+                  const SizedBox(height: 6),
+                  _SidebarButton(
+                    icon: Icons.shopping_cart_rounded,
+                    label: 'Cart / Bill',
+                    shortcutHint: 'F4',
+                    badgeCount: cartItemCount,
+                    selected: selectedTab == AppTab.cart,
+                    onTap: () => onSelectTab(AppTab.cart),
                   ),
                   const SizedBox(height: 6),
                   _SidebarButton(
@@ -211,6 +222,7 @@ class _SidebarButton extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.shortcutHint,
+    this.badgeCount = 0,
   });
 
   final IconData icon;
@@ -218,6 +230,7 @@ class _SidebarButton extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
   final String? shortcutHint;
+  final int badgeCount;
 
   @override
   Widget build(BuildContext context) {
@@ -252,7 +265,29 @@ class _SidebarButton extends StatelessWidget {
                   ),
                 ),
               ),
-              if (selected) ...[
+              if (badgeCount > 0) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? Colors.white.withValues(alpha: 0.22)
+                        : AppTheme.primary,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '$badgeCount',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ] else if (selected) ...[
                 const SizedBox(width: 6),
                 Container(
                   width: 6,

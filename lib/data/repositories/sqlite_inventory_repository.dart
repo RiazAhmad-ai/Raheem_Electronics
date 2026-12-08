@@ -11,6 +11,7 @@ import '../../domain/models/khata_account.dart';
 import '../../domain/models/khata_entry.dart';
 import '../../domain/models/product.dart';
 import '../../domain/models/sale_receipt.dart';
+import '../../domain/models/shop_expense.dart';
 import '../../domain/repositories/inventory_repository.dart';
 import '../database/app_database.dart';
 
@@ -47,9 +48,10 @@ class SqliteInventoryRepository implements InventoryRepository {
         WHERE name LIKE ? COLLATE NOCASE
            OR price_code LIKE ? COLLATE NOCASE
            OR serial_number LIKE ? COLLATE NOCASE
+           OR category LIKE ? COLLATE NOCASE
         ORDER BY id DESC
         ''',
-        [pattern, pattern, pattern],
+        [pattern, pattern, pattern, pattern],
       );
     }
 
@@ -63,6 +65,9 @@ class SqliteInventoryRepository implements InventoryRepository {
     required String priceCode,
     required double sellingPrice,
     double wholesalePrice = 0,
+    double costPrice = 0,
+    String category = '',
+    String warranty = '',
     String serialNumber = '',
     String? sourceImagePath,
   }) async {
@@ -73,8 +78,8 @@ class SqliteInventoryRepository implements InventoryRepository {
     db.execute(
       '''
       INSERT INTO products (
-        name, quantity, price_code, selling_price, wholesale_price, serial_number, image_path, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        name, quantity, price_code, selling_price, wholesale_price, cost_price, category, warranty, serial_number, image_path, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ''',
       [
         name.trim(),
@@ -82,6 +87,9 @@ class SqliteInventoryRepository implements InventoryRepository {
         priceCode.trim().toUpperCase(),
         sellingPrice,
         wholesalePrice,
+        costPrice,
+        category.trim(),
+        warranty.trim(),
         serialNumber.trim(),
         relativeImagePath,
         now,
@@ -129,6 +137,9 @@ class SqliteInventoryRepository implements InventoryRepository {
           price_code = ?,
           selling_price = ?,
           wholesale_price = ?,
+          cost_price = ?,
+          category = ?,
+          warranty = ?,
           serial_number = ?,
           image_path = ?,
           updated_at = ?
@@ -140,6 +151,9 @@ class SqliteInventoryRepository implements InventoryRepository {
         product.priceCode.trim().toUpperCase(),
         product.sellingPrice,
         product.wholesalePrice,
+        product.costPrice,
+        product.category.trim(),
+        product.warranty.trim(),
         product.serialNumber.trim(),
         finalImagePath,
         now,
@@ -457,8 +471,8 @@ class SqliteInventoryRepository implements InventoryRepository {
         db.execute(
           '''
           INSERT INTO sale_items (
-            sale_id, product_id, product_name, price_code, unit_price, quantity, line_total
-          ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            sale_id, product_id, product_name, price_code, unit_price, unit_cost, warranty, quantity, line_total
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
           ''',
           [
             saleId,
@@ -466,6 +480,8 @@ class SqliteInventoryRepository implements InventoryRepository {
             item.product.name,
             item.product.priceCode,
             item.unitPrice,
+            item.product.costPrice,
+            item.product.warranty,
             item.quantity,
             item.lineTotal,
           ],
@@ -480,6 +496,8 @@ class SqliteInventoryRepository implements InventoryRepository {
             productName: item.product.name,
             priceCode: item.product.priceCode,
             unitPrice: item.unitPrice,
+            unitCost: item.product.costPrice,
+            warranty: item.product.warranty,
             quantity: item.quantity,
             lineTotal: item.lineTotal,
           ),
@@ -794,6 +812,8 @@ class SqliteInventoryRepository implements InventoryRepository {
               productName: row['product_name'] as String,
               priceCode: (row['price_code'] as String?) ?? '',
               unitPrice: (row['unit_price'] as num).toDouble(),
+              unitCost: (row['unit_cost'] as num?)?.toDouble() ?? 0.0,
+              warranty: (row['warranty'] as String?) ?? '',
               quantity: row['quantity'] as int,
               lineTotal: (row['line_total'] as num).toDouble(),
               returnedQuantity: (row['returned_quantity'] as int?) ?? 0,
@@ -1290,6 +1310,7 @@ class SqliteInventoryRepository implements InventoryRepository {
       db.execute('DELETE FROM khata_accounts');
       db.execute('DELETE FROM customers');
       db.execute('DELETE FROM products');
+      db.execute('DELETE FROM expenses');
       final seqCheck = db.select(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_sequence'",
       );
@@ -1360,6 +1381,80 @@ class SqliteInventoryRepository implements InventoryRepository {
     }
   }
 
+  @override
+  Future<List<ShopExpense>> getAllExpenses() async {
+    final db = _appDatabase.db;
+    final rows = db.select('SELECT * FROM expenses ORDER BY id DESC');
+    return rows
+        .map(
+          (row) => ShopExpense(
+            id: row['id'] as int,
+            title: row['title'] as String,
+            category: (row['category'] as String?) ?? 'General',
+            amount: (row['amount'] as num).toDouble(),
+            notes: (row['notes'] as String?) ?? '',
+            createdAt:
+                DateTime.tryParse(row['created_at'] as String) ?? DateTime.now(),
+          ),
+        )
+        .toList();
+  }
+
+  @override
+  Future<ShopExpense> addExpense({
+    required String title,
+    String category = 'General',
+    required double amount,
+    String notes = '',
+  }) async {
+    final db = _appDatabase.db;
+    final now = DateTime.now();
+    final nowIso = now.toIso8601String();
+    final cleanTitle = title.trim();
+    final cleanCategory = category.trim().isEmpty ? 'General' : category.trim();
+    db.execute(
+      '''
+      INSERT INTO expenses (title, category, amount, notes, created_at)
+      VALUES (?, ?, ?, ?, ?)
+      ''',
+      [cleanTitle, cleanCategory, amount, notes.trim(), nowIso],
+    );
+    final id = db.lastInsertRowId;
+    _insertAuditLog(
+      db,
+      category: 'expense',
+      action: 'EXPENSE_ADD',
+      summary: 'Expense "$cleanTitle" ($cleanCategory)',
+      details: notes.trim(),
+      amount: amount,
+    );
+    return ShopExpense(
+      id: id,
+      title: cleanTitle,
+      category: cleanCategory,
+      amount: amount,
+      notes: notes.trim(),
+      createdAt: now,
+    );
+  }
+
+  @override
+  Future<void> deleteExpense(int id) async {
+    final db = _appDatabase.db;
+    final rows = db.select('SELECT title, amount FROM expenses WHERE id = ?', [id]);
+    if (rows.isNotEmpty) {
+      final row = rows.first;
+      _insertAuditLog(
+        db,
+        category: 'expense',
+        action: 'EXPENSE_DELETE',
+        summary: 'Deleted expense "${row['title']}"',
+        amount: (row['amount'] as num?)?.toDouble(),
+      );
+    }
+    db.execute('DELETE FROM expenses WHERE id = ?', [id]);
+  }
+
   Product _rowToProduct(Row row) {
     return Product(
       id: row['id'] as int,
@@ -1368,6 +1463,9 @@ class SqliteInventoryRepository implements InventoryRepository {
       priceCode: (row['price_code'] as String?) ?? '',
       sellingPrice: (row['selling_price'] as num).toDouble(),
       wholesalePrice: (row['wholesale_price'] as num?)?.toDouble() ?? 0.0,
+      costPrice: (row['cost_price'] as num?)?.toDouble() ?? 0.0,
+      category: (row['category'] as String?) ?? '',
+      warranty: (row['warranty'] as String?) ?? '',
       serialNumber: (row['serial_number'] as String?) ?? '',
       imageRelativePath: row['image_path'] as String?,
       createdAt:
