@@ -180,7 +180,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         title: const Text('Move / Connect Database Folder'),
         content: Text(
           'New Folder:\n$pickedDir\n\n'
-          'Kya mojooda database aur product pictures is naye folder mein copy karni hain?',
+          'Do you want to copy the current database and product pictures into this new folder?',
         ),
         actions: [
           TextButton(

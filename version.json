@@ -1,5 +1,5 @@
 {
-  "version": "0.2.0",
+  "version": "0.3.0",
   "downloadUrl": "https://github.com/RiazAhmad-ai/Raheem_Electronics/releases/latest/download/Raheem_Electronics_Setup.exe",
-  "notes": "Rahim Electronics v0.2.0: Dedicated full-page Cart with Quick Search & product images, per-bill click-to-edit item price, pending bills auto-save, Cost Price & Daily Expenses profit tracking, Categories & Receipt Warranty, compact desktop UI, and global keyboard shortcut fixes."
+  "notes": "Rahim Electronics v0.3.0: Real-time Custom Bill Items (with full product form & optional Save to Inventory), Cart Total Items & Units summary, Quick Cash tender buttons, Underpaid Cash guard, Custom Price strikethrough, accurate Day Closing expected cash with expenses, and 100% consistent English UI."
 }

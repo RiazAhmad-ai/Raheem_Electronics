@@ -3,7 +3,7 @@
 ; 2. Open this file in Inno Setup Compiler and click Build -> Compile
 
 #define MyAppName "Rahim Electronics"
-#define MyAppVersion "0.2.0"
+#define MyAppVersion "0.3.0"
 #define MyAppPublisher "Rahim Electronics"
 #define MyAppExeName "raheem_electronics.exe"
 
