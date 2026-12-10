@@ -345,7 +345,7 @@ class _ReceiptsScreenState extends State<ReceiptsScreen> {
             ),
             SizedBox(height: 4),
             Text(
-              'Home screen se sale complete karne par receipts yahan save hongi.',
+              'Completed sales from the Home/Cart screen will appear here.',
               style: TextStyle(color: AppTheme.textSecondary),
             ),
           ],
@@ -539,7 +539,7 @@ class _ReceiptsScreenState extends State<ReceiptsScreen> {
             ),
             const SizedBox(height: 6),
             const Text(
-              'Regular customers save karein taake fast billing aur receipts ban sakein.',
+              'Save regular customers for faster billing and receipt history.',
               style: TextStyle(color: AppTheme.textSecondary),
             ),
             const SizedBox(height: 16),
@@ -816,7 +816,7 @@ class _ReceiptsScreenState extends State<ReceiptsScreen> {
           child: customerReceipts.isEmpty
               ? const Center(
                   child: Text(
-                    'Is customer ka abhi tak koi bill ya purchase record nahi hai.',
+                    'No bills or purchase records for this customer yet.',
                     style: TextStyle(color: AppTheme.textSecondary),
                   ),
                 )

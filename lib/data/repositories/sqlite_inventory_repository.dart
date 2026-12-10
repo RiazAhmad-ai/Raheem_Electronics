@@ -393,6 +393,11 @@ class SqliteInventoryRepository implements InventoryRepository {
       int totalItems = 0;
 
       for (final item in items) {
+        if (item.isCustomItem) {
+          subtotal += item.lineTotal;
+          totalItems += item.quantity;
+          continue;
+        }
         final productId = item.product.id;
         if (productId == null) {
           throw StateError('Invalid product in cart: ${item.product.name}');
@@ -457,16 +462,18 @@ class SqliteInventoryRepository implements InventoryRepository {
 
       final receiptLines = <SaleReceiptLine>[];
       for (final item in items) {
-        final productId = item.product.id!;
-        db.execute(
-          '''
-          UPDATE products
-          SET quantity = quantity - ?,
-              updated_at = ?
-          WHERE id = ?
-          ''',
-          [item.quantity, nowIso, productId],
-        );
+        final productId = item.isCustomItem ? null : item.product.id;
+        if (productId != null) {
+          db.execute(
+            '''
+            UPDATE products
+            SET quantity = quantity - ?,
+                updated_at = ?
+            WHERE id = ?
+            ''',
+            [item.quantity, nowIso, productId],
+          );
+        }
 
         db.execute(
           '''

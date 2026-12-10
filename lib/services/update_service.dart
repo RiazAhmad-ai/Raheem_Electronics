@@ -42,7 +42,7 @@ class UpdateService {
   static Future<AppUpdateInfo> _fetchUpdateFromUrl(String feedUrl) async {
     final uri = Uri.tryParse(feedUrl.trim());
     if (uri == null || !uri.hasScheme || (!uri.isScheme('https') && !uri.isScheme('http'))) {
-      throw ArgumentError('Valid http/https Update Feed URL darj karein.');
+      throw ArgumentError('Please enter a valid http/https Update Feed URL.');
     }
 
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
@@ -114,7 +114,7 @@ class UpdateService {
       final notes = (decoded['notes'] as String? ?? '').trim();
 
       if (version.isEmpty) {
-        throw const FormatException('Update JSON mein "version" missing hai.');
+        throw const FormatException('Update JSON is missing the "version" field.');
       }
 
       return AppUpdateInfo(

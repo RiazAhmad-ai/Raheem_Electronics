@@ -226,9 +226,9 @@ class _KhataAccountFormDialogState extends State<KhataAccountFormDialog> {
                         ),
                       ],
                       decoration: const InputDecoration(
-                        labelText: 'Purana Baqaya / Opening Balance (Rs.)',
+                        labelText: 'Opening Balance (Rs.)',
                         prefixText: 'Rs. ',
-                        helperText: 'Agar pehle ka udhar baqi hai to likhein',
+                        helperText: 'Enter previous unpaid balance if any',
                       ),
                     ),
                   ),
@@ -328,8 +328,8 @@ class _KhataEntryFormDialogState extends State<KhataEntryFormDialog> {
     return AlertDialog(
       title: Text(
         _type == KhataEntryType.debit
-            ? 'Add Udhar / Saman'
-            : 'Receive Payment / Jama',
+            ? 'Add Credit / Goods'
+            : 'Receive Payment',
       ),
       content: SizedBox(
         width: 440,
@@ -353,12 +353,12 @@ class _KhataEntryFormDialogState extends State<KhataEntryFormDialog> {
                   ButtonSegment(
                     value: KhataEntryType.debit,
                     icon: Icon(Icons.arrow_upward_rounded, size: 17),
-                    label: Text('Udhar / Saman'),
+                    label: Text('Credit / Goods'),
                   ),
                   ButtonSegment(
                     value: KhataEntryType.credit,
                     icon: Icon(Icons.arrow_downward_rounded, size: 17),
-                    label: Text('Payment / Jama'),
+                    label: Text('Payment Received'),
                   ),
                 ],
                 selected: {_type},
@@ -556,7 +556,7 @@ class _KhataAccountPickerDialogState extends State<KhataAccountPickerDialog> {
                           subtitle: Text(
                             [
                               if (acc.phone.isNotEmpty) acc.phone,
-                              'Baqaya: ${formatCurrency(acc.balance)}',
+                              'Balance Due: ${formatCurrency(acc.balance)}',
                             ].join(' • '),
                           ),
                           trailing: isSelected

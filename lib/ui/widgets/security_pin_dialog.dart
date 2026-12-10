@@ -67,18 +67,18 @@ class _SecurityPinDialogState extends State<_SecurityPinDialog> {
     final master = _masterController.text.trim();
     final partner = _partnerController.text.trim();
     if (master.length != 4) {
-      setState(() => _error = '4-digit Owner Master PIN darj karein.');
+      setState(() => _error = 'Please enter the 4-digit Owner Master PIN.');
       return;
     }
     if (sec.isDualPinActive && partner.length != 4) {
-      setState(() => _error = '4-digit Partner PIN bhi darj karein.');
+      setState(() => _error = 'Please also enter the 4-digit Partner PIN.');
       return;
     }
     if (!sec.verify(master: master, partner: partner)) {
       setState(
         () => _error = sec.isDualPinActive
-            ? 'Owner ya Partner PIN ghalat hai.'
-            : 'Ghalat PIN! Sahi 4-digit PIN darj karein.',
+            ? 'Incorrect Owner or Partner PIN.'
+            : 'Incorrect PIN! Please enter a valid 4-digit PIN.',
       );
       return;
     }

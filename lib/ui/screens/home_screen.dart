@@ -661,8 +661,8 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 6),
             Text(
               hasAnyProducts
-                  ? 'Search keyword ya stock filter change karein.'
-                  : 'Inventory tab mein ja kar pehla product add karein.',
+                  ? 'Try changing the search keyword or stock filter.'
+                  : 'Go to the Inventory tab to add your first product.',
               style: const TextStyle(
                 fontSize: 14,
                 color: AppTheme.textSecondary,

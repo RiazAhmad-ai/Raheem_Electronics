@@ -447,7 +447,7 @@ class _CartDrawerState extends State<CartDrawer> {
                           ),
                           const SizedBox(height: 6),
                           const Text(
-                            'Bill shuru karne ke liye New Customer add karein.',
+                            'Add a New Customer to start a bill.',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 13,
@@ -527,7 +527,7 @@ class _CartDrawerState extends State<CartDrawer> {
                                 if (activeCart.isKhataSale &&
                                     activeCart.khataAccount != null)
                                   Text(
-                                    'Baqaya: ${formatCurrency(activeCart.khataAccount!.balance)}',
+                                    'Balance Due: ${formatCurrency(activeCart.khataAccount!.balance)}',
                                     style: const TextStyle(
                                       fontSize: 11.5,
                                       color: Color(0xFFB45309),
@@ -585,7 +585,7 @@ class _CartDrawerState extends State<CartDrawer> {
                           ButtonSegment(
                             value: true,
                             icon: Icon(Icons.menu_book_rounded, size: 15),
-                            label: Text('Khata (Udhar)', style: TextStyle(fontSize: 12)),
+                            label: Text('Credit Bill', style: TextStyle(fontSize: 12)),
                           ),
                         ],
                         selected: {activeCart.isKhataSale},
@@ -653,7 +653,7 @@ class _CartDrawerState extends State<CartDrawer> {
                                 ),
                                 SizedBox(height: 4),
                                 Text(
-                                  'Home screen se products "Add to Cart" karein.',
+                                  'Add products to cart from the Home screen.',
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                     fontSize: 13,

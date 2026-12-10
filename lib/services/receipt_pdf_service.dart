@@ -208,11 +208,11 @@ class ReceiptPdfService {
                   crossAxisAlignment: pw.CrossAxisAlignment.end,
                   children: [
                     pw.Text(
-                      'Total Udhar: ${formatCurrency(account.totalDebit)}',
+                      'Total Debit: ${formatCurrency(account.totalDebit)}',
                       style: const pw.TextStyle(fontSize: 10),
                     ),
                     pw.Text(
-                      'Total Jama: ${formatCurrency(account.totalCredit)}',
+                      'Total Credit: ${formatCurrency(account.totalCredit)}',
                       style: const pw.TextStyle(fontSize: 10),
                     ),
                     pw.SizedBox(height: 4),
@@ -251,7 +251,7 @@ class ReceiptPdfService {
                   .map(
                     (e) => [
                       formatDateTime(e.createdAt),
-                      e.type == KhataEntryType.debit ? 'UDHAR' : 'JAMA',
+                      e.type == KhataEntryType.debit ? 'DEBIT' : 'CREDIT',
                       e.description,
                       formatCurrency(e.amount),
                     ],

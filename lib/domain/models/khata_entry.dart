@@ -1,6 +1,6 @@
 enum KhataEntryType {
-  debit('debit', 'Udhar / Saman'),
-  credit('credit', 'Payment / Jama');
+  debit('debit', 'Credit / Goods'),
+  credit('credit', 'Payment Received');
 
   const KhataEntryType(this.dbValue, this.label);
   final String dbValue;

@@ -235,15 +235,15 @@ void main() {
 
       // Sidebar branding, logo & buttons
       expect(find.byType(RaheemLogo), findsOneWidget);
-      expect(find.text('Raheem Electronics'), findsOneWidget);
+      expect(find.text('Rahim Electronics'), findsOneWidget);
       expect(find.text('Home'), findsWidgets);
       expect(find.text('Inventory'), findsOneWidget);
-      expect(find.text('Khata'), findsOneWidget);
+      expect(find.text('Credit Ledger'), findsOneWidget);
       expect(find.text('Receipts & Customers'), findsOneWidget);
 
-      // Verify Khata appears directly below Inventory in sidebar
+      // Verify Credit Ledger appears directly below Inventory in sidebar
       final invTop = tester.getTopLeft(find.text('Inventory')).dy;
-      final khataTop = tester.getTopLeft(find.text('Khata')).dy;
+      final khataTop = tester.getTopLeft(find.text('Credit Ledger')).dy;
       final receiptsTop =
           tester.getTopLeft(find.text('Receipts & Customers')).dy;
       expect(khataTop, greaterThan(invTop));
@@ -324,9 +324,9 @@ void main() {
         phone: '0300-1234567',
         openingBalance: 500,
       );
-      await tester.tap(find.text('Khata'));
+      await tester.tap(find.text('Credit Ledger'));
       await tester.pumpAndSettle();
-      expect(find.text('Khata (Shopkeeper Ledger)'), findsOneWidget);
+      expect(find.text('Credit Ledger'), findsWidgets);
       expect(find.text('Tariq Electronics'), findsWidgets);
     });
 
@@ -731,6 +731,75 @@ void main() {
         controller.updateCartItemPrice(product.id!, null);
         expect(controller.cartItems.first.hasCustomPrice, isFalse);
         expect(controller.cartItems.first.unitPrice, 500);
+      },
+    );
+
+    test(
+      'allows adding real-time custom non-inventory items to cart and billing them',
+      () async {
+        final tempRoot = await Directory.systemTemp.createTemp('raheem_custom_');
+        addTearDown(() async {
+          if (await tempRoot.exists()) {
+            await tempRoot.delete(recursive: true);
+          }
+        });
+        final appDb = AppDatabase(
+          overrideDataDirectoryPath: p.join(tempRoot.path, 'data'),
+        );
+        final repository = SqliteInventoryRepository(appDb);
+        final controller = ShopController(repository);
+        addTearDown(controller.dispose);
+        await controller.initialize();
+
+        await controller.createCustomerSessionFromCard(name: 'Urgent Buyer');
+        final added = await controller.addCustomItemToCart(
+          name: 'Extension Cord 5m',
+          unitPrice: 750,
+          quantity: 2,
+          warranty: '3 Months',
+          saveToInventory: false,
+        );
+        expect(added, isTrue);
+        expect(controller.allProducts, isEmpty);
+        expect(controller.cartItems.length, 1);
+        final customItem = controller.cartItems.first;
+        expect(customItem.isCustomItem, isTrue);
+        expect(customItem.lineTotal, 1500);
+
+        controller.updateCartQuantityByKey(customItem.itemKey, 3);
+        controller.updateCartItemPriceByKey(customItem.itemKey, 700);
+        expect(controller.cartTotalAmount, 2100);
+
+        final receipt = await controller.completeSale();
+        expect(receipt.items.length, 1);
+        expect(receipt.items.first.productId, isNull);
+        expect(receipt.items.first.productName, 'Extension Cord 5m');
+        expect(receipt.items.first.warranty, '3 Months');
+        expect(receipt.items.first.unitPrice, 700);
+        expect(receipt.items.first.quantity, 3);
+        expect(receipt.totalAmount, 2100);
+        expect(controller.allProducts, isEmpty);
+
+        // Returning a custom item works cleanly without touching inventory
+        final refund = await controller.returnSaleItems(
+          receipt: receipt,
+          returnQtyBySaleItemId: {receipt.items.first.id!: 1},
+        );
+        expect(refund, 700);
+
+        // Custom item with saveToInventory: true persists in inventory
+        await controller.createCustomerSessionFromCard(name: 'Buyer 2');
+        await controller.addCustomItemToCart(
+          name: 'New Switch Socket',
+          unitPrice: 350,
+          quantity: 2,
+          saveToInventory: true,
+        );
+        expect(controller.allProducts.length, 1);
+        expect(controller.allProducts.first.name, 'New Switch Socket');
+        final receipt2 = await controller.completeSale();
+        expect(receipt2.totalAmount, 700);
+        expect(controller.allProducts.first.quantity, 0);
       },
     );
   });

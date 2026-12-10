@@ -127,7 +127,7 @@ class AppSidebar extends StatelessWidget {
                   const SizedBox(height: 6),
                   _SidebarButton(
                     icon: Icons.menu_book_rounded,
-                    label: 'Khata',
+                    label: 'Credit Ledger',
                     shortcutHint: 'Ctrl+3',
                     selected: selectedTab == AppTab.khata,
                     onTap: () => onSelectTab(AppTab.khata),

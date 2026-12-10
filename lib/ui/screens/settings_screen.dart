@@ -231,7 +231,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         widget.controller,
         title: 'Dual PIN Verification',
         subtitle:
-            'Reset karne ke liye Owner aur Partner dono ke PIN zaroori hain.',
+            'Both Owner and Partner PINs are required to reset all data.',
         forcePrompt: true,
       );
       if (!dualOk || !mounted) return;
@@ -306,7 +306,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 final cur = currentCtrl.text.trim();
                 final next = newCtrl.text.trim();
                 if (cur != widget.controller.securitySettings.masterPin) {
-                  setDialogState(() => error = 'Current Master PIN ghalat hai.');
+                  setDialogState(() => error = 'Current Master PIN is incorrect.');
                   return;
                 }
                 if (next.length != 4) {
@@ -344,7 +344,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       widget.controller,
       title: 'Owner Verification',
       subtitle:
-          'Partner PIN set ya change karne ke liye Owner Master PIN darj karein.',
+          'Enter the Owner Master PIN to set or change the Partner PIN.',
       forcePrompt: true,
     );
     if (!ownerOk || !mounted) return;
@@ -364,7 +364,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 const Text(
-                  'Dual PIN on hone par koi bhi sensitive kaam (Khata Void, Product Delete, Reset) akele nahi ho sakega — dono PIN lagane honge.',
+                  'When Dual PIN is enabled, sensitive actions (Ledger Void, Product Delete, Reset) require both Owner and Partner PINs.',
                   style: TextStyle(fontSize: 12.5, color: AppTheme.textSecondary),
                 ),
                 const SizedBox(height: 12),
@@ -399,7 +399,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 final pin = partnerCtrl.text.trim();
                 if (pin.length != 4) {
                   setDialogState(
-                    () => error = '4-digit Partner PIN darj karein.',
+                    () => error = 'Please enter a 4-digit Partner PIN.',
                   );
                   return;
                 }
@@ -421,7 +421,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (saved == true && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Dual Partner PIN active ho gaya hai.'),
+          content: Text('Dual Partner PIN is now active.'),
           backgroundColor: AppTheme.primary,
         ),
       );
@@ -534,7 +534,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                       ),
                       Text(
-                        '3 templates mein se design chunein aur apni shop ki details set karein',
+                        'Choose from 3 receipt templates and configure your shop details',
                         style: TextStyle(
                           fontSize: 12.5,
                           color: AppTheme.textSecondary,
@@ -815,7 +815,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
               ),
               subtitle: const Text(
-                'Khata entry cancel/void ya product delete karne par PIN maange ga',
+                'Require PIN verification before voiding ledger entries or deleting products',
                 style: TextStyle(fontSize: 12.5),
               ),
               value: sec.requirePinForSensitiveActions,
@@ -825,7 +825,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     context,
                     widget.controller,
                     title: 'Disable PIN Lock',
-                    subtitle: 'Lock hatane ke liye PIN verify karein.',
+                    subtitle: 'Verify PIN to disable lock.',
                     forcePrompt: true,
                   );
                   if (!ok || !mounted) return;
@@ -843,7 +843,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               subtitle: Text(
                 sec.isDualPinActive
-                    ? 'Active: Owner + Partner dono ke PIN zaroori hain'
+                    ? 'Active: Both Owner & Partner PINs are required'
                     : 'Off: Sirf Owner PIN se verify hota hai',
                 style: const TextStyle(fontSize: 12.5),
               ),
@@ -857,7 +857,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     widget.controller,
                     title: 'Disable Dual Partner PIN',
                     subtitle:
-                        'Dual PIN band karne ke liye dono PIN darj karein.',
+                        'Enter both PINs to disable Dual PIN protection.',
                     forcePrompt: true,
                   );
                   if (!ok || !mounted) return;
@@ -1071,7 +1071,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
                   Text(
-                    'Saare products, images, bills aur Khata clear karein (4-digit PIN: 1234)',
+                    'Clear all products, images, bills, and ledger records (Default 4-digit PIN: 1234)',
                     style: TextStyle(
                       fontSize: 12.5,
                       color: AppTheme.textSecondary,

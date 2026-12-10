@@ -23,6 +23,7 @@ class ProductFormResult {
     this.serialNumber = '',
     this.newSourceImagePath,
     this.removeImage = false,
+    this.saveToInventory = false,
   });
 
   final String name;
@@ -36,6 +37,7 @@ class ProductFormResult {
   final String serialNumber;
   final String? newSourceImagePath;
   final bool removeImage;
+  final bool saveToInventory;
 }
 
 class ProductFormDialog extends StatefulWidget {
@@ -43,10 +45,14 @@ class ProductFormDialog extends StatefulWidget {
     super.key,
     this.existingProduct,
     this.existingImageFilePath,
+    this.isCustomCartItemMode = false,
+    this.initialName = '',
   });
 
   final Product? existingProduct;
   final String? existingImageFilePath;
+  final bool isCustomCartItemMode;
+  final String initialName;
 
   @override
   State<ProductFormDialog> createState() => _ProductFormDialogState();
@@ -76,6 +82,7 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
 
   String? _pickedImagePath;
   bool _removeExistingImage = false;
+  bool _saveToInventory = false;
 
   bool get _isEditing => widget.existingProduct != null;
 
@@ -83,7 +90,9 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
   void initState() {
     super.initState();
     final product = widget.existingProduct;
-    _nameController = TextEditingController(text: product?.name ?? '');
+    _nameController = TextEditingController(
+      text: product?.name ?? widget.initialName,
+    );
     _serialController = TextEditingController(text: product?.serialNumber ?? '');
     _codeController = TextEditingController(text: product?.priceCode ?? '');
     _priceController = TextEditingController(
@@ -188,7 +197,7 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
     Navigator.of(context).pop(
       ProductFormResult(
         name: name,
-        quantity: quantity,
+        quantity: widget.isCustomCartItemMode && quantity <= 0 ? 1 : quantity,
         priceCode: priceCode,
         sellingPrice: sellingPrice,
         wholesalePrice: wholesalePrice < 0 ? 0 : wholesalePrice,
@@ -198,6 +207,7 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
         serialNumber: serialNumber,
         newSourceImagePath: _pickedImagePath,
         removeImage: _removeExistingImage,
+        saveToInventory: _saveToInventory,
       ),
     );
   }
@@ -252,7 +262,11 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            _isEditing ? 'Edit Product' : 'Add New Product',
+                            _isEditing
+                                ? 'Edit Product'
+                                : (widget.isCustomCartItemMode
+                                      ? 'Add Custom Item to Bill'
+                                      : 'Add New Product'),
                             style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w800,
@@ -262,7 +276,9 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
                           Text(
                             _isEditing
                                 ? 'Update product details, prices & stock'
-                                : 'Inventory mein naya product add karein',
+                                : (widget.isCustomCartItemMode
+                                      ? 'Add a product directly to this bill with full details'
+                                      : 'Add a new product to inventory'),
                             style: const TextStyle(
                               fontSize: 12,
                               color: AppTheme.textSecondary,
@@ -451,7 +467,7 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
                             focusNode: _serialFocus,
                             decoration: InputDecoration(
                               labelText: 'Serial Number / Barcode (Optional)',
-                              hintText: 'Scan barcode ya random generate karein',
+                              hintText: 'Scan barcode or generate a random code',
                               prefixIcon: const Icon(Icons.view_week_rounded),
                               suffixIcon: Tooltip(
                                 message:
@@ -684,6 +700,42 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
                             ),
                           ],
                         ),
+                        if (widget.isCustomCartItemMode) ...[
+                          const SizedBox(height: 14),
+                          Container(
+                            decoration: BoxDecoration(
+                              color: AppTheme.primaryLight
+                                  .withValues(alpha: 0.25),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: AppTheme.primary.withValues(alpha: 0.3),
+                              ),
+                            ),
+                            child: CheckboxListTile(
+                              value: _saveToInventory,
+                              controlAffinity: ListTileControlAffinity.leading,
+                              dense: true,
+                              title: const Text(
+                                'Also save this product to Inventory',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTheme.textPrimary,
+                                ),
+                              ),
+                              subtitle: const Text(
+                                'Leave unchecked for a one-time bill item.',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: AppTheme.textSecondary,
+                                ),
+                              ),
+                              onChanged: (v) => setState(
+                                () => _saveToInventory = v ?? false,
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -712,9 +764,18 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
                       height: 42,
                       child: FilledButton.icon(
                         onPressed: _submit,
-                        icon: const Icon(Icons.save_rounded, size: 18),
+                        icon: Icon(
+                          widget.isCustomCartItemMode
+                              ? Icons.add_shopping_cart_rounded
+                              : Icons.save_rounded,
+                          size: 18,
+                        ),
                         label: Text(
-                          _isEditing ? 'Update Product' : 'Save Product',
+                          _isEditing
+                              ? 'Update Product'
+                              : (widget.isCustomCartItemMode
+                                    ? 'Add to Bill'
+                                    : 'Save Product'),
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                       ),

@@ -329,7 +329,7 @@ class ShopController extends ChangeNotifier {
   Future<AppUpdateInfo?> checkForUpdates({bool silent = true}) async {
     if (_updateFeedUrl.trim().isEmpty) {
       if (!silent) {
-        throw StateError('Pehle Update Feed URL save karein.');
+        throw StateError('Please save an Update Feed URL first.');
       }
       return null;
     }
@@ -851,11 +851,103 @@ class ShopController extends ChangeNotifier {
     return true;
   }
 
+  Future<bool> addCustomItemToCart({
+    required String name,
+    required double unitPrice,
+    int quantity = 1,
+    String priceCode = '',
+    double wholesalePrice = 0,
+    double costPrice = 0,
+    String category = '',
+    String warranty = '',
+    String serialNumber = '',
+    String? sourceImagePath,
+    bool saveToInventory = false,
+  }) async {
+    final cleanName = name.trim();
+    if (cleanName.isEmpty ||
+        unitPrice.isNaN ||
+        unitPrice.isInfinite ||
+        unitPrice < 0 ||
+        quantity <= 0) {
+      return false;
+    }
+
+    var current = activeCart;
+    if (current == null) {
+      await createCustomerSessionFromCard(name: 'Walk-in Customer');
+      current = activeCart;
+      if (current == null) return false;
+    }
+
+    if (saveToInventory) {
+      final created = await _repository.addProduct(
+        name: cleanName,
+        quantity: quantity,
+        priceCode: priceCode.trim().toUpperCase(),
+        sellingPrice: unitPrice,
+        wholesalePrice: wholesalePrice < 0 ? 0 : wholesalePrice,
+        costPrice: costPrice < 0 ? 0 : costPrice,
+        category: category.trim(),
+        warranty: warranty.trim(),
+        serialNumber: serialNumber.trim(),
+        sourceImagePath: sourceImagePath,
+      );
+      await reloadProducts(notify: false);
+      current = activeCart;
+      if (current == null) return false;
+      final items = List<CartItem>.from(current.items)
+        ..add(
+          CartItem(
+            product: created,
+            quantity: quantity,
+            useWholesalePrice: current.isWholesale,
+          ),
+        );
+      _customerCarts[_activeCartIndex] = current.copyWith(items: items);
+      notifyListeners();
+      return true;
+    }
+
+    final now = DateTime.now();
+    final customId = 'c_${now.microsecondsSinceEpoch}';
+    final customProduct = Product(
+      name: cleanName,
+      quantity: quantity,
+      priceCode: priceCode.trim().toUpperCase(),
+      sellingPrice: unitPrice,
+      wholesalePrice: wholesalePrice < 0 ? 0 : wholesalePrice,
+      costPrice: costPrice < 0 ? 0 : costPrice,
+      category: category.trim(),
+      warranty: warranty.trim(),
+      serialNumber: serialNumber.trim(),
+      imageRelativePath: sourceImagePath,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final items = List<CartItem>.from(current.items)
+      ..add(
+        CartItem(
+          product: customProduct,
+          quantity: quantity,
+          useWholesalePrice: current.isWholesale,
+          customId: customId,
+        ),
+      );
+    _customerCarts[_activeCartIndex] = current.copyWith(items: items);
+    notifyListeners();
+    return true;
+  }
+
   void updateCartQuantity(int productId, int newQuantity) {
+    updateCartQuantityByKey('p_$productId', newQuantity);
+  }
+
+  void updateCartQuantityByKey(String itemKey, int newQuantity) {
     final current = activeCart;
     if (current == null) return;
     final items = List<CartItem>.from(current.items);
-    final index = items.indexWhere((c) => c.product.id == productId);
+    final index = items.indexWhere((c) => c.itemKey == itemKey);
     if (index == -1) return;
 
     if (newQuantity <= 0) {
@@ -866,18 +958,26 @@ class ShopController extends ChangeNotifier {
     }
 
     final existing = items[index];
-    final maxAllowed = availableForActiveCart(existing.product);
-    final clamped = newQuantity > maxAllowed ? maxAllowed : newQuantity;
-    if (clamped <= 0) {
-      items.removeAt(index);
+    if (existing.isCustomItem) {
+      items[index] = existing.copyWith(quantity: newQuantity);
     } else {
-      items[index] = existing.copyWith(quantity: clamped);
+      final maxAllowed = availableForActiveCart(existing.product);
+      final clamped = newQuantity > maxAllowed ? maxAllowed : newQuantity;
+      if (clamped <= 0) {
+        items.removeAt(index);
+      } else {
+        items[index] = existing.copyWith(quantity: clamped);
+      }
     }
     _customerCarts[_activeCartIndex] = current.copyWith(items: items);
     notifyListeners();
   }
 
   void updateCartItemPrice(int productId, double? newPrice) {
+    updateCartItemPriceByKey('p_$productId', newPrice);
+  }
+
+  void updateCartItemPriceByKey(String itemKey, double? newPrice) {
     final current = activeCart;
     if (current == null) return;
     if (newPrice != null &&
@@ -886,7 +986,7 @@ class ShopController extends ChangeNotifier {
     }
 
     final items = List<CartItem>.from(current.items);
-    final index = items.indexWhere((c) => c.product.id == productId);
+    final index = items.indexWhere((c) => c.itemKey == itemKey);
     if (index == -1) return;
 
     final existing = items[index];
@@ -907,10 +1007,14 @@ class ShopController extends ChangeNotifier {
   }
 
   void removeFromCart(int productId) {
+    removeCartItemByKey('p_$productId');
+  }
+
+  void removeCartItemByKey(String itemKey) {
     final current = activeCart;
     if (current == null) return;
     final items = List<CartItem>.from(current.items)
-      ..removeWhere((c) => c.product.id == productId);
+      ..removeWhere((c) => c.itemKey == itemKey);
     _customerCarts[_activeCartIndex] = current.copyWith(items: items);
     notifyListeners();
   }
@@ -1291,6 +1395,10 @@ class ShopController extends ChangeNotifier {
     for (int i = 0; i < _customerCarts.length; i++) {
       final updatedItems = <CartItem>[];
       for (final item in _customerCarts[i].items) {
+        if (item.isCustomItem) {
+          updatedItems.add(item);
+          continue;
+        }
         final id = item.product.id;
         if (id == null) continue;
         final latest = byId[id];
@@ -1337,14 +1445,31 @@ class ShopController extends ChangeNotifier {
           'discount': cart.discount,
           'cashReceived': cart.cashReceived,
           'items': cart.items
-              .where((item) => item.product.id != null)
+              .where((item) => item.isCustomItem || item.product.id != null)
               .map(
-                (item) => {
-                  'productId': item.product.id,
-                  'quantity': item.quantity,
-                  'useWholesalePrice': item.useWholesalePrice,
-                  'customPrice': item.customPrice,
-                },
+                (item) => item.isCustomItem
+                    ? {
+                        'isCustomItem': true,
+                        'customId': item.itemKey,
+                        'name': item.product.name,
+                        'priceCode': item.product.priceCode,
+                        'sellingPrice': item.product.sellingPrice,
+                        'wholesalePrice': item.product.wholesalePrice,
+                        'costPrice': item.product.costPrice,
+                        'category': item.product.category,
+                        'warranty': item.product.warranty,
+                        'serialNumber': item.product.serialNumber,
+                        'imageRelativePath': item.product.imageRelativePath,
+                        'quantity': item.quantity,
+                        'useWholesalePrice': item.useWholesalePrice,
+                        'customPrice': item.customPrice,
+                      }
+                    : {
+                        'productId': item.product.id,
+                        'quantity': item.quantity,
+                        'useWholesalePrice': item.useWholesalePrice,
+                        'customPrice': item.customPrice,
+                      },
               )
               .toList(),
         };
@@ -1414,9 +1539,51 @@ class ShopController extends ChangeNotifier {
           if (rawItems is List) {
             for (final itemMap in rawItems) {
               if (itemMap is! Map<String, dynamic>) continue;
-              final pid = itemMap['productId'] as int?;
               final qty = itemMap['quantity'] as int? ?? 1;
-              if (pid == null || qty <= 0) continue;
+              if (qty <= 0) continue;
+              if (itemMap['isCustomItem'] == true) {
+                final name = (itemMap['name'] as String? ?? '').trim();
+                if (name.isEmpty) continue;
+                final now = DateTime.now();
+                final customId = (itemMap['customId'] as String?) ??
+                    'c_${now.microsecondsSinceEpoch}';
+                final price =
+                    (itemMap['sellingPrice'] as num?)?.toDouble() ?? 0.0;
+                final wholesale =
+                    (itemMap['wholesalePrice'] as num?)?.toDouble() ?? 0.0;
+                final cost = (itemMap['costPrice'] as num?)?.toDouble() ?? 0.0;
+                final priceCode = (itemMap['priceCode'] as String?) ?? '';
+                final category = (itemMap['category'] as String?) ?? '';
+                final warranty = (itemMap['warranty'] as String?) ?? '';
+                final serial = (itemMap['serialNumber'] as String?) ?? '';
+                final imgPath = itemMap['imageRelativePath'] as String?;
+                restoredItems.add(
+                  CartItem(
+                    product: Product(
+                      name: name,
+                      quantity: qty,
+                      priceCode: priceCode,
+                      sellingPrice: price,
+                      wholesalePrice: wholesale,
+                      costPrice: cost,
+                      category: category,
+                      warranty: warranty,
+                      serialNumber: serial,
+                      imageRelativePath: imgPath,
+                      createdAt: now,
+                      updatedAt: now,
+                    ),
+                    quantity: qty,
+                    useWholesalePrice:
+                        itemMap['useWholesalePrice'] as bool? ?? false,
+                    customPrice: (itemMap['customPrice'] as num?)?.toDouble(),
+                    customId: customId,
+                  ),
+                );
+                continue;
+              }
+              final pid = itemMap['productId'] as int?;
+              if (pid == null) continue;
               final product = productsById[pid];
               if (product == null || product.quantity <= 0) continue;
               restoredItems.add(

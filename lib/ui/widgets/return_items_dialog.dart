@@ -142,7 +142,7 @@ class _ReturnBillItemsDialogState extends State<ReturnBillItemsDialog> {
                   border: Border.all(color: const Color(0xFFFDE68A)),
                 ),
                 child: const Text(
-                  'Khata Bill: Return karne par stock wapis add hoga aur shopkeeper ke Khata mein Jama/Credit automatically darj ho jayega.',
+                  'Credit Bill: Returning items restores stock and automatically credits the shopkeeper\'s ledger account.',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -561,7 +561,7 @@ class _QuickReturnDialogState extends State<QuickReturnDialog> {
                           padding: EdgeInsets.all(24),
                           child: Center(
                             child: Text(
-                              'Koi matching returnable bill nahi mila. "Direct Product Return" use karein.',
+                              'No matching returnable bill found. Use "Direct Product Return" instead.',
                               textAlign: TextAlign.center,
                               style: TextStyle(color: AppTheme.textSecondary),
                             ),
@@ -622,7 +622,7 @@ class _QuickReturnDialogState extends State<QuickReturnDialog> {
                 if (allProducts.isEmpty)
                   const Padding(
                     padding: EdgeInsets.all(16),
-                    child: Text('Inventory mein koi product nahi hai.'),
+                    child: Text('No products found in inventory.'),
                   )
                 else ...[
                   AppSearchField(
@@ -639,7 +639,7 @@ class _QuickReturnDialogState extends State<QuickReturnDialog> {
                             padding: EdgeInsets.all(20),
                             child: Center(
                               child: Text(
-                                'Koi matching product nahi mila.',
+                                'No matching product found.',
                                 style: TextStyle(color: AppTheme.textSecondary),
                               ),
                             ),
@@ -822,7 +822,7 @@ class _QuickReturnDialogState extends State<QuickReturnDialog> {
                           children: [
                             Text(
                               totalSelectedItems == 0
-                                  ? 'Selected Items: 0 (Upar se products select karein)'
+                                  ? 'Selected Items: 0 (Select products above)'
                                   : 'Selected: $totalSelectedItems item(s) • $totalSelectedUnits pcs',
                               style: TextStyle(
                                 fontSize: 12.5,
@@ -924,7 +924,7 @@ class _QuickReturnDialogState extends State<QuickReturnDialog> {
                       initialValue: _selectedKhata,
                       isExpanded: true,
                       decoration: const InputDecoration(
-                        labelText: 'Khata Shopkeeper (Optional - Jama ke liye)',
+                        labelText: 'Credit Account (Optional - to credit refund)',
                         isDense: true,
                       ),
                       items: [

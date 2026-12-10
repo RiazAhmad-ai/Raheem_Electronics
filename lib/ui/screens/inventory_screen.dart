@@ -126,7 +126,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
       context,
       widget.controller,
       title: 'Delete Product Lock',
-      subtitle: 'Product "${product.name}" delete karne ke liye PIN verify karein.',
+      subtitle: 'Verify PIN to delete product "${product.name}".',
     );
     if (!pinOk || !mounted) return;
     final confirmed = await showDialog<bool>(
@@ -134,7 +134,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
       builder: (ctx) => AlertDialog(
         title: const Text('Delete Product?'),
         content: Text(
-          'Kya aap "${product.name}" ko inventory se permanently delete karna chahte hain?',
+          'Are you sure you want to permanently delete "${product.name}" from inventory?',
         ),
         actions: [
           TextButton(
@@ -758,8 +758,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
           const SizedBox(height: 6),
           Text(
             hasAny
-                ? 'Filter ya search clear karein.'
-                : '"Add Product" (Ctrl+N) dabakar apna pehla item add karein.',
+                ? 'Clear the search or stock filter to view items.'
+                : 'Click "Add Product" (Ctrl+N) to add your first item.',
             style: const TextStyle(color: AppTheme.textSecondary),
           ),
           if (hasAny && hasStockFilter) ...[

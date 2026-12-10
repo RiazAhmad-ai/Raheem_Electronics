@@ -155,8 +155,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                     const SizedBox(height: 24),
                     const _SectionHeading(
                       icon: Icons.inventory_2_rounded,
-                      title: 'Maal / Inventory Valuation',
-                      subtitle: 'Dukaan mein maujood kul maal ki qeemat',
+                      title: 'Inventory Valuation',
+                      subtitle: 'Total value of all products currently in stock',
                     ),
                     const SizedBox(height: 12),
                     LayoutBuilder(
@@ -173,7 +173,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                             SizedBox(
                               width: cardWidth,
                               child: _AnalyticsStatCard(
-                                title: 'Total Maal (Wholesale)',
+                                title: 'Total Stock (Wholesale)',
                                 value: formatCurrency(totalWholesaleValue),
                                 subtitle: missingWholesaleCount > 0
                                     ? '$missingWholesaleCount items ki wholesale price 0 hai'
@@ -186,7 +186,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                             SizedBox(
                               width: cardWidth,
                               child: _AnalyticsStatCard(
-                                title: 'Total Maal (Retail)',
+                                title: 'Total Stock (Retail)',
                                 value: formatCurrency(totalRetailValue),
                                 subtitle: 'Retail rate par kul qeemat',
                                 icon: Icons.storefront_rounded,
@@ -226,8 +226,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                     const SizedBox(height: 26),
                     const _SectionHeading(
                       icon: Icons.bar_chart_rounded,
-                      title: 'Sales Hisab-Kitab (Daily / Weekly / Monthly / Yearly)',
-                      subtitle: 'Har muddat ki kul bikri aur bills ka hisab',
+                      title: 'Sales Summary (Daily / Weekly / Monthly / Yearly)',
+                      subtitle: 'Total sales revenue and bill counts for each period',
                     ),
                     const SizedBox(height: 12),
                     LayoutBuilder(
@@ -801,7 +801,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
               ),
               const SizedBox(height: 12),
               const Text(
-                'Kul Maal (Retail Valuation)',
+                'Total Stock (Retail Valuation)',
                 style: TextStyle(
                   color: Color(0xFFCBD5E1),
                   fontSize: 13,
@@ -849,7 +849,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                 color: const Color(0xFF38BDF8),
               ),
               _HeroMiniBox(
-                label: 'Khata Baqaya',
+                label: 'Credit Receivable',
                 value: formatCurrency(khataReceivable),
                 sub: 'Total receivable',
                 color: const Color(0xFFFBBF24),
@@ -1052,7 +1052,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Revenue & Khata Split',
+              'Revenue & Credit Split',
               style: TextStyle(
                 fontSize: 15.5,
                 fontWeight: FontWeight.w700,
@@ -1091,13 +1091,13 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
               dotColor: AppTheme.primary,
             ),
             _SummaryRow(
-              label: 'Khata Sales',
+              label: 'Credit Sales',
               value: formatCurrency(khataTotal),
               dotColor: const Color(0xFFF59E0B),
             ),
             const Divider(height: 20),
             _SummaryRow(
-              label: 'Khata Baqaya (Receivable)',
+              label: 'Credit Receivable (Ledger)',
               value: formatCurrency(khataReceivable),
               bold: true,
               valueColor: const Color(0xFFB91C1C),
@@ -1144,7 +1144,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Analytics & Hisab-Kitab',
+                'Analytics & Reports',
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w800,
@@ -1194,7 +1194,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
   }
 
   Widget _buildDayClosingView(DateTime todayStart, List<SaleReceipt> receipts) {
-    double expectedCash = 0;
+    double cashSales = 0;
+    double creditCashPaid = 0;
     double khataSales = 0;
     int todayBills = 0;
     for (final r in receipts) {
@@ -1202,11 +1203,20 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
         todayBills++;
         if (r.isKhata) {
           khataSales += r.totalAmount;
+          final paidNow = r.cashReceived;
+          if (paidNow != null && paidNow > 0) {
+            creditCashPaid +=
+                paidNow > r.totalAmount ? r.totalAmount : paidNow;
+          }
         } else {
-          expectedCash += r.totalAmount;
+          cashSales += r.totalAmount;
         }
       }
     }
+    final todayExpenses = widget.controller.allExpenses
+        .where((e) => !e.createdAt.isBefore(todayStart))
+        .fold(0.0, (s, e) => s + e.amount);
+    final expectedCash = cashSales + creditCashPaid - todayExpenses;
     final actualCash = double.tryParse(_actualCashController.text.trim()) ?? 0;
     final hasInput = _actualCashController.text.trim().isNotEmpty;
     final diff = actualCash - expectedCash;
@@ -1228,9 +1238,9 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                     children: [
                       const _SectionHeading(
                         icon: Icons.point_of_sale_rounded,
-                        title: 'Daily Cash & Hisab Closing',
+                        title: 'Daily Cash & Accounts Closing',
                         subtitle:
-                            'Aaj ka system cash aur drawer mein maujood actual cash milayein',
+                            'Match system expected cash (Cash Sales + Credit Cash Paid - Expenses) with actual drawer cash',
                       ),
                       const SizedBox(height: 16),
                       Wrap(
@@ -1242,7 +1252,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                             child: _AnalyticsStatCard(
                               title: 'Expected Cash (Today)',
                               value: formatCurrency(expectedCash),
-                              subtitle: '$todayBills total bills aaj',
+                              subtitle:
+                                  '$todayBills bill(s) today${creditCashPaid > 0 ? ' • +${formatCurrency(creditCashPaid)} credit paid' : ''}',
                               icon: Icons.payments_outlined,
                               color: AppTheme.primary,
                               bgColor: AppTheme.primaryLight,
@@ -1251,12 +1262,23 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                           SizedBox(
                             width: 240,
                             child: _AnalyticsStatCard(
-                              title: 'Khata Sales (Today)',
+                              title: 'Credit Sales (Today)',
                               value: formatCurrency(khataSales),
-                              subtitle: 'Udhar par gaya saman',
+                              subtitle: 'Goods sold on credit',
                               icon: Icons.menu_book_rounded,
                               color: const Color(0xFFB45309),
                               bgColor: const Color(0xFFFEF3C7),
+                            ),
+                          ),
+                          SizedBox(
+                            width: 240,
+                            child: _AnalyticsStatCard(
+                              title: 'Shop Expenses (Today)',
+                              value: formatCurrency(todayExpenses),
+                              subtitle: 'Deducted from expected cash',
+                              icon: Icons.money_off_csred_rounded,
+                              color: Colors.red.shade700,
+                              bgColor: const Color(0xFFFEE2E2),
                             ),
                           ),
                         ],
@@ -1339,7 +1361,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                                     widget.controller,
                                     title: 'Day Closing Verification',
                                     subtitle:
-                                        'Day closing record karne ke liye PIN verify karein.',
+                                        'Verify PIN to record day closing.',
                                   );
                                   if (!pinOk || !mounted) return;
                                   setState(() => _isSavingClosing = true);
@@ -1389,7 +1411,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                     padding: EdgeInsets.all(24),
                     child: Center(
                       child: Text(
-                        'Abhi tak koi day closing record nahi hai.',
+                        'No day closing records yet.',
                         style: TextStyle(color: AppTheme.textSecondary),
                       ),
                     ),
@@ -1425,7 +1447,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                         [
                           '${c.totalBills} bills',
                           if (c.khataSales > 0)
-                            'Khata: ${formatCurrency(c.khataSales)}',
+                            'Credit: ${formatCurrency(c.khataSales)}',
                           if (c.notes.isNotEmpty) c.notes,
                           formatDateTime(c.createdAt),
                         ].join(' • '),
@@ -1463,7 +1485,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     const categories = [
       ('all', 'All'),
       ('stock', 'Stock & Price'),
-      ('khata', 'Khata Void'),
+      ('khata', 'Ledger Void'),
+      ('expense', 'Expenses'),
       ('return', 'Returns'),
       ('sale', 'Discounts'),
       ('closing', 'Day Closing'),
@@ -1486,7 +1509,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
               const SizedBox(width: 8),
               const Expanded(
                 child: Text(
-                  'Permanent Audit Log: Har stock edit, price change, Khata void, return, discount aur reset yahan mehfooz rehta hai (delete nahi ho sakta).',
+                  'Permanent Audit Log: Every stock edit, price change, ledger void, return, discount, and reset is recorded here permanently.',
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
@@ -1519,7 +1542,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
           child: filtered.isEmpty
               ? const Center(
                   child: Text(
-                    'Is category mein abhi tak koi audit record nahi hai.',
+                    'No audit records in this category yet.',
                     style: TextStyle(color: AppTheme.textSecondary),
                   ),
                 )

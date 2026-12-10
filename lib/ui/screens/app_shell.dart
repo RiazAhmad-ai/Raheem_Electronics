@@ -123,7 +123,7 @@ class _AppShellState extends State<AppShell> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'Aapka software latest version (v$kAppVersion) par hai.',
+              'Your software is up to date (v$kAppVersion).',
             ),
             backgroundColor: AppTheme.primary,
           ),

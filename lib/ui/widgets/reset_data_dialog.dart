@@ -318,8 +318,8 @@ class _ResetAppDataDialogState extends State<_ResetAppDataDialog> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Text(
-          'Agar aap apna custom PIN bhool gaye hain to neeche "RESET" likhein. '
-          'Is se PIN wapas default (1234) par set ho jayega (app data delete nahi hoga).',
+          'If you forgot your custom PIN, type "RESET" below. '
+          'This will restore the PIN to default (1234) without deleting any app data.',
           style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
         ),
         const SizedBox(height: 14),

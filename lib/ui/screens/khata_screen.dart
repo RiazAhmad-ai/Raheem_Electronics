@@ -105,7 +105,7 @@ class _KhataScreenState extends State<KhataScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Khata created for "${result.ownerName}".'),
+        content: Text('Credit account created for "${result.ownerName}".'),
         backgroundColor: AppTheme.primary,
       ),
     );
@@ -133,9 +133,9 @@ class _KhataScreenState extends State<KhataScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete Khata Account?'),
+        title: const Text('Delete Credit Account?'),
         content: Text(
-          'Kya aap "${account.displayTitle}" ka poora khata aur entries delete karna chahte hain?',
+          'Are you sure you want to permanently delete "${account.displayTitle}" and all of its ledger entries?',
         ),
         actions: [
           TextButton(
@@ -185,8 +185,8 @@ class _KhataScreenState extends State<KhataScreen> {
     final pinOk = await verifySecurityPin(
       context,
       widget.controller,
-      title: 'Cancel / Void Khata Entry',
-      subtitle: 'Khata entry cancel karne ke liye PIN verify karein.',
+      title: 'Cancel / Void Ledger Entry',
+      subtitle: 'Verify PIN to void this ledger entry.',
     );
     if (!pinOk || !mounted) return;
 
@@ -196,7 +196,7 @@ class _KhataScreenState extends State<KhataScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Cancel / Void Khata Entry?'),
+          title: const Text('Cancel / Void Ledger Entry?'),
           content: SizedBox(
             width: 400,
             child: Column(
@@ -204,7 +204,7 @@ class _KhataScreenState extends State<KhataScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Entry "${entry.description}" (${formatCurrency(entry.amount)}) delete nahi hogi — balkay VOIDED mark hogi taake Audit record mehfooz rahe.',
+                  'Entry "${entry.description}" (${formatCurrency(entry.amount)}) will not be deleted — it will be marked as VOIDED to preserve the audit trail.',
                   style: const TextStyle(
                     fontSize: 13,
                     color: AppTheme.textSecondary,
@@ -233,7 +233,7 @@ class _KhataScreenState extends State<KhataScreen> {
               onPressed: () {
                 final r = reasonCtrl.text.trim();
                 if (r.isEmpty) {
-                  setDialogState(() => errorText = 'Reason likhna zaroori hai.');
+                  setDialogState(() => errorText = 'Please enter a reason.');
                   return;
                 }
                 Navigator.of(ctx).pop(r);
@@ -271,7 +271,7 @@ class _KhataScreenState extends State<KhataScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Return recorded (${formatCurrency(refund)}) • Stock restored & Khata credited.',
+            'Return recorded (${formatCurrency(refund)}) • Stock restored & account credited.',
           ),
           backgroundColor: AppTheme.primary,
         ),
@@ -310,7 +310,7 @@ class _KhataScreenState extends State<KhataScreen> {
                           child: selected == null
                               ? const Center(
                                   child: Text(
-                                    'Select a shopkeeper to view Khata',
+                                    'Select an account to view Credit Ledger',
                                   ),
                                 )
                               : _buildLedgerDetailPane(selected, entries),
@@ -338,7 +338,7 @@ class _KhataScreenState extends State<KhataScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Khata (Shopkeeper Ledger)',
+                'Credit Ledger',
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w800,
@@ -346,7 +346,7 @@ class _KhataScreenState extends State<KhataScreen> {
                 ),
               ),
               Text(
-                'Har regular shopkeeper / customer ka alag udhar aur wasooli hisab',
+                'Separate credit and payment accounts for each regular shopkeeper or customer',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
@@ -374,11 +374,11 @@ class _KhataScreenState extends State<KhataScreen> {
                 ),
               ),
               Tooltip(
-                message: 'New Khata Account (Ctrl+N)',
+                message: 'New Credit Account (Ctrl+N)',
                 child: FilledButton.icon(
                   onPressed: _addAccount,
                   icon: const Icon(Icons.add_business_rounded, size: 19),
-                  label: const Text('New Khata Account'),
+                  label: const Text('New Credit Account'),
                 ),
               ),
             ],
@@ -421,13 +421,13 @@ class _KhataScreenState extends State<KhataScreen> {
         children: [
           _SummaryMetric(
             icon: Icons.store_mall_directory_outlined,
-            label: 'Total Khata Accounts',
+            label: 'Total Credit Accounts',
             value: '${widget.controller.allKhataAccounts.length}',
             color: AppTheme.textPrimary,
           ),
           _SummaryMetric(
             icon: Icons.account_balance_wallet_outlined,
-            label: 'Total Market Baqaya (Receivable)',
+            label: 'Total Market Receivable',
             value: formatCurrency(widget.controller.totalKhataReceivable),
             color: const Color(0xFFB45309),
           ),
@@ -644,7 +644,7 @@ class _KhataScreenState extends State<KhataScreen> {
                           Icons.add_shopping_cart_rounded,
                           size: 17,
                         ),
-                        label: const Text('Start Khata Sale'),
+                        label: const Text('Start Credit Sale'),
                       ),
                       OutlinedButton.icon(
                         onPressed: () => ReceiptPdfService.printKhataStatement(
@@ -677,7 +677,7 @@ class _KhataScreenState extends State<KhataScreen> {
                         label: const Text('PDF'),
                       ),
                       IconButton(
-                        tooltip: 'Edit Khata Account',
+                        tooltip: 'Edit Credit Account',
                         onPressed: () => _editAccount(account),
                         icon: const Icon(
                           Icons.edit_outlined,
@@ -685,7 +685,7 @@ class _KhataScreenState extends State<KhataScreen> {
                         ),
                       ),
                       IconButton(
-                        tooltip: 'Delete Khata Account',
+                        tooltip: 'Delete Credit Account',
                         onPressed: () => _deleteAccount(account),
                         icon: const Icon(
                           Icons.delete_outline_rounded,
@@ -702,7 +702,7 @@ class _KhataScreenState extends State<KhataScreen> {
                 children: [
                   Expanded(
                     child: _LedgerStatCard(
-                      label: 'Total Saman / Udhar',
+                      label: 'Total Credit / Goods',
                       value: formatCurrency(account.totalDebit),
                       color: const Color(0xFFB45309),
                       bgColor: const Color(0xFFFEF3C7),
@@ -711,7 +711,7 @@ class _KhataScreenState extends State<KhataScreen> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: _LedgerStatCard(
-                      label: 'Total Jama / Received',
+                      label: 'Total Payments Received',
                       value: formatCurrency(account.totalCredit),
                       color: const Color(0xFF15803D),
                       bgColor: const Color(0xFFDCFCE7),
@@ -720,7 +720,7 @@ class _KhataScreenState extends State<KhataScreen> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: _LedgerStatCard(
-                      label: bal >= 0 ? 'Remaining Baqaya' : 'Advance Jama',
+                      label: bal >= 0 ? 'Balance Due' : 'Advance Credit',
                       value: formatCurrency(bal.abs()),
                       color: bal > 0
                           ? const Color(0xFFB91C1C)
@@ -794,7 +794,7 @@ class _KhataScreenState extends State<KhataScreen> {
                               Icons.arrow_upward_rounded,
                               size: 17,
                             ),
-                            label: const Text('Add Udhar / Saman'),
+                            label: const Text('Add Credit / Goods'),
                           ),
                           FilledButton.icon(
                             onPressed: () =>
@@ -803,7 +803,7 @@ class _KhataScreenState extends State<KhataScreen> {
                               Icons.arrow_downward_rounded,
                               size: 17,
                             ),
-                            label: const Text('Receive Payment / Jama'),
+                            label: const Text('Receive Payment'),
                           ),
                         ],
                       ),
@@ -835,7 +835,7 @@ class _KhataScreenState extends State<KhataScreen> {
               if (entries.isEmpty) {
                 return const Center(
                   child: Text(
-                    'No entries yet. Use "Add Udhar / Saman" or "Start Khata Sale" to record transactions.',
+                    'No entries yet. Use "Add Credit / Goods" or "Start Credit Sale" to record transactions.',
                     style: TextStyle(color: AppTheme.textSecondary),
                   ),
                 );
@@ -1028,7 +1028,7 @@ class _KhataScreenState extends State<KhataScreen> {
     if (receipts.isEmpty) {
       return const Center(
         child: Text(
-          'Is shopkeeper ke abhi tak koi bills ya saman nahi hain.',
+          'No bills or items recorded for this account yet.',
           style: TextStyle(color: AppTheme.textSecondary),
         ),
       );
@@ -1263,19 +1263,19 @@ class _KhataScreenState extends State<KhataScreen> {
           ),
           const SizedBox(height: 14),
           const Text(
-            'No Shopkeeper Khata Accounts Yet',
+            'No Credit Accounts Yet',
             style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 6),
           const Text(
-            'Har regular shopkeeper / customer ka alag khata banayein (Shop Name, Owner, Phone, Udhar/Jama).',
+            'Create a separate credit account for each regular shopkeeper or customer (Shop Name, Owner, Phone, Debit/Credit).',
             style: TextStyle(color: AppTheme.textSecondary),
           ),
           const SizedBox(height: 18),
           FilledButton.icon(
             onPressed: _addAccount,
             icon: const Icon(Icons.add_business_rounded),
-            label: const Text('Create First Khata Account'),
+            label: const Text('Create First Credit Account'),
           ),
         ],
       ),

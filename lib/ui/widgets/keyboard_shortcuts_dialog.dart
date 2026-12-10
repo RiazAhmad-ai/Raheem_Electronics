@@ -119,7 +119,7 @@ class _KeyboardShortcutsDialogState extends State<KeyboardShortcutsDialog> {
                             ),
                             SizedBox(height: 2),
                             Text(
-                              'Tez POS billing, navigation aur forms ke liye complete shortcut guide',
+                              'Complete shortcut guide for fast POS billing, navigation, and forms',
                               style: TextStyle(
                                 color: AppTheme.textSecondary,
                                 fontSize: 12.5,

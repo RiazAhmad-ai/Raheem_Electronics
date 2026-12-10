@@ -31,7 +31,7 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
 
   Future<void> _downloadAndInstall() async {
     if (widget.info.downloadUrl.isEmpty) {
-      setState(() => _error = 'Update feed mein installer downloadUrl missing hai.');
+      setState(() => _error = 'Update feed is missing the installer downloadUrl.');
       return;
     }
     setState(() {

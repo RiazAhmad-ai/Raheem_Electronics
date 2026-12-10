@@ -6,12 +6,18 @@ class CartItem {
     required this.quantity,
     this.useWholesalePrice = false,
     this.customPrice,
+    this.customId,
   });
 
   final Product product;
   final int quantity;
   final bool useWholesalePrice;
   final double? customPrice;
+  final String? customId;
+
+  bool get isCustomItem => customId != null || product.id == null;
+
+  String get itemKey => customId ?? 'p_${product.id}';
 
   bool get hasCustomPrice => customPrice != null;
 
@@ -30,12 +36,14 @@ class CartItem {
     bool? useWholesalePrice,
     double? customPrice,
     bool clearCustomPrice = false,
+    String? customId,
   }) {
     return CartItem(
       product: product ?? this.product,
       quantity: quantity ?? this.quantity,
       useWholesalePrice: useWholesalePrice ?? this.useWholesalePrice,
       customPrice: clearCustomPrice ? null : (customPrice ?? this.customPrice),
+      customId: customId ?? this.customId,
     );
   }
 }
