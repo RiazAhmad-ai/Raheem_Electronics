@@ -46,6 +46,7 @@ class UpdateService {
     }
 
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    String body;
     try {
       final request = await client.getUrl(uri);
       request.headers.set(HttpHeaders.userAgentHeader, 'Raheem-Electronics-Updater/$kAppVersion');
@@ -59,73 +60,95 @@ class UpdateService {
         );
       }
 
-      final body = await utf8.decodeStream(response);
-      final decoded = jsonDecode(body);
-      if (decoded is! Map<String, dynamic>) {
-        throw const FormatException('Invalid update JSON format.');
+      body = await utf8.decodeStream(response);
+    } on HandshakeException {
+      if (!Platform.isWindows) rethrow;
+      final result = await Process.run(
+        'curl.exe',
+        [
+          '-fsSL',
+          '--ssl-no-revoke',
+          '-H',
+          'Accept: application/json',
+          '-A',
+          'Raheem-Electronics-Updater/$kAppVersion',
+          uri.toString(),
+        ],
+      );
+      if (result.exitCode != 0) {
+        throw HttpException(
+          'Update check failed (${result.stderr.toString().trim()})',
+          uri: uri,
+        );
       }
+      body = result.stdout.toString();
+    } finally {
+      client.close();
+    }
 
-      // 1) GitHub Releases (Web JSON or API) format
-      if (decoded.containsKey('tag_name')) {
-        final rawTag = (decoded['tag_name'] as String? ?? '').trim();
-        final version = _normalizeVersion(rawTag);
-        final notes = (decoded['body'] as String? ?? '').trim();
-        final assets = decoded['assets'];
-        String downloadUrl = '';
-        if (assets is List) {
-          for (final asset in assets) {
-            if (asset is Map<String, dynamic>) {
-              final url = (asset['browser_download_url'] as String? ?? '').trim();
-              if (url.toLowerCase().endsWith('.exe')) {
-                downloadUrl = url;
-                break;
-              }
-              if (downloadUrl.isEmpty && url.isNotEmpty) {
-                downloadUrl = url;
-              }
+    final decoded = jsonDecode(body);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Invalid update JSON format.');
+    }
+
+    // 1) GitHub Releases (Web JSON or API) format
+    if (decoded.containsKey('tag_name')) {
+      final rawTag = (decoded['tag_name'] as String? ?? '').trim();
+      final version = _normalizeVersion(rawTag);
+      final notes = (decoded['body'] as String? ?? '').trim();
+      final assets = decoded['assets'];
+      String downloadUrl = '';
+      if (assets is List) {
+        for (final asset in assets) {
+          if (asset is Map<String, dynamic>) {
+            final url = (asset['browser_download_url'] as String? ?? '').trim();
+            if (url.toLowerCase().endsWith('.exe')) {
+              downloadUrl = url;
+              break;
+            }
+            if (downloadUrl.isEmpty && url.isNotEmpty) {
+              downloadUrl = url;
             }
           }
         }
-        if (downloadUrl.isEmpty && rawTag.isNotEmpty) {
-          final match = RegExp(
-            r'github\.com/([^/]+/[^/]+)/',
-          ).firstMatch(uri.toString());
-          final repoSlug = match?.group(1) ?? 'RiazAhmad-ai/Raheem_Electronics';
-          downloadUrl =
-              'https://github.com/$repoSlug/releases/download/$rawTag/Raheem_Electronics_Setup.exe';
-        }
-        return AppUpdateInfo(
-          version: version,
-          downloadUrl: downloadUrl,
-          notes: notes,
-          isNewer: isNewerVersion(version, kAppVersion),
-        );
       }
-
-      // 2) Custom version.json format
-      final rawVersion = (decoded['version'] as String? ?? '').trim();
-      final version = _normalizeVersion(rawVersion);
-      final downloadUrl =
-          (decoded['downloadUrl'] as String? ??
-                  decoded['download_url'] as String? ??
-                  decoded['url'] as String? ??
-                  '')
-              .trim();
-      final notes = (decoded['notes'] as String? ?? '').trim();
-
-      if (version.isEmpty) {
-        throw const FormatException('Update JSON is missing the "version" field.');
+      if (downloadUrl.isEmpty && rawTag.isNotEmpty) {
+        final match = RegExp(
+          r'github\.com/([^/]+/[^/]+)/',
+        ).firstMatch(uri.toString());
+        final repoSlug = match?.group(1) ?? 'RiazAhmad-ai/Raheem_Electronics';
+        downloadUrl =
+            'https://github.com/$repoSlug/releases/download/$rawTag/Raheem_Electronics_Setup.exe';
       }
-
       return AppUpdateInfo(
         version: version,
         downloadUrl: downloadUrl,
         notes: notes,
         isNewer: isNewerVersion(version, kAppVersion),
       );
-    } finally {
-      client.close();
     }
+
+    // 2) Custom version.json format
+    final rawVersion = (decoded['version'] as String? ?? '').trim();
+    final version = _normalizeVersion(rawVersion);
+    final downloadUrl =
+        (decoded['downloadUrl'] as String? ??
+                decoded['download_url'] as String? ??
+                decoded['url'] as String? ??
+                '')
+            .trim();
+    final notes = (decoded['notes'] as String? ?? '').trim();
+
+    if (version.isEmpty) {
+      throw const FormatException('Update JSON is missing the "version" field.');
+    }
+
+    return AppUpdateInfo(
+      version: version,
+      downloadUrl: downloadUrl,
+      notes: notes,
+      isNewer: isNewerVersion(version, kAppVersion),
+    );
   }
 
   static Future<File> downloadInstaller(
@@ -134,6 +157,15 @@ class UpdateService {
     void Function(double progress)? onProgress,
   }) async {
     final uri = Uri.parse(downloadUrl.trim());
+    final ext = p.extension(uri.path).isNotEmpty ? p.extension(uri.path) : '.exe';
+    final safeVer = version.replaceAll(RegExp(r'[^0-9A-Za-z._-]'), '_');
+    final file = File(
+      p.join(
+        Directory.systemTemp.path,
+        'Raheem_Electronics_Update_$safeVer$ext',
+      ),
+    );
+
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
     try {
       final request = await client.getUrl(uri);
@@ -145,15 +177,6 @@ class UpdateService {
           uri: uri,
         );
       }
-
-      final ext = p.extension(uri.path).isNotEmpty ? p.extension(uri.path) : '.exe';
-      final safeVer = version.replaceAll(RegExp(r'[^0-9A-Za-z._-]'), '_');
-      final file = File(
-        p.join(
-          Directory.systemTemp.path,
-          'Raheem_Electronics_Update_$safeVer$ext',
-        ),
-      );
 
       final totalBytes = response.contentLength;
       int received = 0;
@@ -172,8 +195,43 @@ class UpdateService {
       }
       onProgress?.call(1.0);
       return file;
+    } on HandshakeException {
+      if (!Platform.isWindows) rethrow;
+      // Fallback to Windows native curl.exe (uses Windows OS Schannel cert store).
+      final result = await Process.run(
+        'curl.exe',
+        [
+          '-fSL',
+          '--ssl-no-revoke',
+          '-A',
+          'Raheem-Electronics-Updater/$kAppVersion',
+          '-o',
+          file.path,
+          uri.toString(),
+        ],
+      );
+      if (result.exitCode != 0 || !await file.exists()) {
+        throw HttpException(
+          'Download failed (${result.stderr.toString().trim()})',
+          uri: uri,
+        );
+      }
+      onProgress?.call(1.0);
+      return file;
     } finally {
       client.close();
+    }
+  }
+
+  static Future<void> openDownloadInBrowser(String downloadUrl) async {
+    final trimmed = downloadUrl.trim();
+    if (trimmed.isEmpty) return;
+    if (Platform.isWindows) {
+      await Process.start(
+        'cmd',
+        ['/c', 'start', '', trimmed],
+        mode: ProcessStartMode.detached,
+      );
     }
   }
 

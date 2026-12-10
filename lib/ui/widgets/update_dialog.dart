@@ -64,7 +64,7 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
         children: [
           Icon(Icons.system_update_alt_rounded, color: AppTheme.primary),
           SizedBox(width: 10),
-          Text('Naya Update Maujood Hai!'),
+          Text('New Update Available!'),
         ],
       ),
       content: SizedBox(
@@ -155,9 +155,16 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
         ),
       ),
       actions: [
+        if (_error != null && widget.info.downloadUrl.isNotEmpty)
+          OutlinedButton.icon(
+            onPressed: () =>
+                UpdateService.openDownloadInBrowser(widget.info.downloadUrl),
+            icon: const Icon(Icons.open_in_browser_rounded, size: 17),
+            label: const Text('Download in Browser'),
+          ),
         TextButton(
           onPressed: _isDownloading ? null : () => Navigator.of(context).pop(),
-          child: const Text('Baad Mein'),
+          child: const Text('Later'),
         ),
         FilledButton.icon(
           onPressed: _isDownloading ? null : _downloadAndInstall,
