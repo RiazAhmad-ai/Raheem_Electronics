@@ -34,6 +34,7 @@ class _CartScreenState extends State<CartScreen> {
   bool _printBillAfterSale = true;
   late final TextEditingController _discountController;
   late final TextEditingController _cashController;
+  late final TextEditingController _notesController;
   late final TextEditingController _quickAddController;
   final FocusNode _quickAddFocusNode = FocusNode();
   String _quickAddQuery = '';
@@ -45,6 +46,7 @@ class _CartScreenState extends State<CartScreen> {
     super.initState();
     _discountController = TextEditingController();
     _cashController = TextEditingController();
+    _notesController = TextEditingController();
     _quickAddController = TextEditingController();
     _syncControllersWithActiveCart();
     widget.shortcutDispatcher?.register(this, {
@@ -58,6 +60,7 @@ class _CartScreenState extends State<CartScreen> {
     widget.shortcutDispatcher?.unregister(this);
     _discountController.dispose();
     _cashController.dispose();
+    _notesController.dispose();
     _quickAddController.dispose();
     _quickAddFocusNode.dispose();
     super.dispose();
@@ -129,6 +132,7 @@ class _CartScreenState extends State<CartScreen> {
         _lastSyncedPrintSessionKey = 'none';
         _discountController.clear();
         _cashController.clear();
+        _notesController.clear();
       }
       return;
     }
@@ -137,7 +141,8 @@ class _CartScreenState extends State<CartScreen> {
       _lastSyncedPrintSessionKey = printKey;
       _printBillAfterSale = !active.isKhataSale;
     }
-    final key = '${active.sessionId}:${active.discount}:${active.cashReceived}';
+    final key =
+        '${active.sessionId}:${active.discount}:${active.cashReceived}:${active.notes}';
     if (_lastSyncedSessionKey == key) return;
     _lastSyncedSessionKey = key;
 
@@ -158,6 +163,10 @@ class _CartScreenState extends State<CartScreen> {
         : '';
     if (_cashController.text != cashText) {
       _cashController.text = cashText;
+    }
+
+    if (_notesController.text != active.notes) {
+      _notesController.text = active.notes;
     }
   }
 
@@ -323,29 +332,17 @@ class _CartScreenState extends State<CartScreen> {
                       }
 
                       return SingleChildScrollView(
-                        padding: const EdgeInsets.all(16),
+                        padding: const EdgeInsets.all(14),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             _buildCustomerCard(activeCart),
                             const SizedBox(height: 14),
-                            Container(
-                              padding: const EdgeInsets.all(14),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: AppTheme.borderSubtle),
-                              ),
-                              child: _buildQuickAddBar(activeCart),
+                            _buildItemsPanel(
+                              activeCart,
+                              items,
+                              shrinkWrap: true,
                             ),
-                            const SizedBox(height: 14),
-                            if (items.isEmpty)
-                              SizedBox(
-                                height: 260,
-                                child: _buildEmptyCartCard(),
-                              )
-                            else
-                              _buildItemsList(items, shrinkWrap: true),
                             const SizedBox(height: 16),
                             _buildCheckoutPanel(activeCart, items),
                           ],
@@ -378,114 +375,155 @@ class _CartScreenState extends State<CartScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: AppTheme.primaryLight,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(
-                  Icons.shopping_cart_rounded,
-                  color: AppTheme.primary,
-                  size: 22,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final isCompact = constraints.maxWidth < 680;
+              final titleRow = Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppTheme.primaryLight,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.shopping_cart_rounded,
+                      color: AppTheme.primary,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Flexible(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Selling Cart',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
-                            color: AppTheme.textPrimary,
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            const Text(
+                              'Selling Cart',
+                              style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w800,
+                                color: AppTheme.textPrimary,
+                              ),
+                            ),
+                            if (activeCart != null)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: activeCart.isWholesale
+                                      ? const Color(0xFFFEF3C7)
+                                      : AppTheme.primaryLight,
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(
+                                    color: activeCart.isWholesale
+                                        ? const Color(0xFFF59E0B)
+                                        : AppTheme.primary
+                                              .withValues(alpha: 0.4),
+                                    width: 0.9,
+                                  ),
+                                ),
+                                child: Text(
+                                  activeCart.isWholesale
+                                      ? 'WHOLESALE'
+                                      : 'RETAIL',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.6,
+                                    color: activeCart.isWholesale
+                                        ? const Color(0xFFB45309)
+                                        : AppTheme.primary,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          activeCart == null
+                              ? 'No active customer bill'
+                              : '${activeCart.displayName} • ${activeCart.totalUnits} unit(s) • Click any item price to customize',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: AppTheme.textSecondary,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
-                        if (activeCart != null) ...[
-                          const SizedBox(width: 10),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: activeCart.isWholesale
-                                  ? const Color(0xFFFEF3C7)
-                                  : AppTheme.primaryLight,
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(
-                                color: activeCart.isWholesale
-                                    ? const Color(0xFFF59E0B)
-                                    : AppTheme.primary.withValues(alpha: 0.4),
-                                width: 0.9,
-                              ),
-                            ),
-                            child: Text(
-                              activeCart.isWholesale ? 'WHOLESALE' : 'RETAIL',
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.6,
-                                color: activeCart.isWholesale
-                                    ? const Color(0xFFB45309)
-                                    : AppTheme.primary,
-                              ),
-                            ),
-                          ),
-                        ],
                       ],
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      activeCart == null
-                          ? 'No active customer bill'
-                          : '${activeCart.displayName} • ${activeCart.totalUnits} unit(s) • Click any item price to customize for this bill',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        color: AppTheme.textSecondary,
-                        fontWeight: FontWeight.w500,
+                  ),
+                ],
+              );
+
+              final actions = Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () => widget.controller.setTab(AppTab.home),
+                    icon: const Icon(Icons.add_shopping_cart_rounded, size: 17),
+                    label: const Text('Add Products'),
+                  ),
+                  if (activeCart != null)
+                    FilledButton.tonalIcon(
+                      onPressed: () => _openCustomItemDialog(),
+                      icon: const Icon(Icons.add_box_outlined, size: 17),
+                      label: const Text('Custom Item'),
+                    ),
+                  if (items.isNotEmpty)
+                    TextButton.icon(
+                      onPressed:
+                          _isSubmitting ? null : widget.controller.clearCart,
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.red.shade700,
+                        backgroundColor: const Color(0xFFFEF2F2),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      icon: const Icon(Icons.delete_sweep_outlined, size: 18),
+                      label: const Text(
+                        'Clear Cart',
+                        style: TextStyle(fontWeight: FontWeight.w700),
                       ),
                     ),
+                ],
+              );
+
+              if (isCompact) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    titleRow,
+                    const SizedBox(height: 10),
+                    actions,
                   ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              OutlinedButton.icon(
-                onPressed: () => widget.controller.setTab(AppTab.home),
-                icon: const Icon(Icons.add_shopping_cart_rounded, size: 17),
-                label: const Text('Add Products'),
-              ),
-              if (items.isNotEmpty) ...[
-                const SizedBox(width: 8),
-                TextButton.icon(
-                  onPressed: _isSubmitting ? null : widget.controller.clearCart,
-                  style: TextButton.styleFrom(
-                    foregroundColor: Colors.red.shade700,
-                    backgroundColor: const Color(0xFFFEF2F2),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  icon: const Icon(Icons.delete_sweep_outlined, size: 18),
-                  label: const Text(
-                    'Clear Cart',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-              ],
-            ],
+                );
+              }
+
+              return Row(
+                children: [
+                  Expanded(child: titleRow),
+                  const SizedBox(width: 12),
+                  actions,
+                ],
+              );
+            },
           ),
           const SizedBox(height: 12),
           SingleChildScrollView(
@@ -606,54 +644,6 @@ class _CartScreenState extends State<CartScreen> {
                     label: const Text('Go to Home'),
                   ),
                 ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildEmptyCartCard() {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.borderSubtle),
-      ),
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.remove_shopping_cart_outlined,
-                size: 52,
-                color: Color(0xFF94A3B8),
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'Cart is empty',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Add products from the Home screen or use Quick Add above.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  color: AppTheme.textSecondary,
-                ),
-              ),
-              const SizedBox(height: 16),
-              FilledButton.icon(
-                onPressed: () => widget.controller.setTab(AppTab.home),
-                icon: const Icon(Icons.storefront_rounded),
-                label: const Text('Browse Products'),
               ),
             ],
           ),
@@ -991,7 +981,17 @@ class _CartScreenState extends State<CartScreen> {
     );
   }
 
-  Widget _buildItemsPanel(CustomerCart activeCart, List<CartItem> items) {
+  Widget _buildItemsPanel(
+    CustomerCart activeCart,
+    List<CartItem> items, {
+    bool shrinkWrap = false,
+  }) {
+    final bodyWidget = items.isEmpty
+        ? (shrinkWrap
+              ? SizedBox(height: 240, child: _buildEmptyCartBody())
+              : _buildEmptyCartBody())
+        : _buildItemsList(items, shrinkWrap: shrinkWrap);
+
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -999,14 +999,19 @@ class _CartScreenState extends State<CartScreen> {
         border: Border.all(color: AppTheme.borderSubtle),
       ),
       child: Column(
+        mainAxisSize: shrinkWrap ? MainAxisSize.min : MainAxisSize.max,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
                       'Bill Items (${items.length} ${items.length == 1 ? 'item' : 'items'} • ${activeCart.totalUnits} ${activeCart.totalUnits == 1 ? 'unit' : 'units'})',
@@ -1016,26 +1021,31 @@ class _CartScreenState extends State<CartScreen> {
                         color: AppTheme.textPrimary,
                       ),
                     ),
-                    const Spacer(),
-                    const Text(
-                      'Click price to edit for this bill only',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppTheme.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    FilledButton.tonalIcon(
-                      onPressed: () => _openCustomItemDialog(),
-                      style: FilledButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 8,
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        const Text(
+                          'Click price to edit for this bill',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppTheme.textSecondary,
+                          ),
                         ),
-                      ),
-                      icon: const Icon(Icons.add_box_outlined, size: 16),
-                      label: const Text('Custom Item'),
+                        FilledButton.tonalIcon(
+                          onPressed: () => _openCustomItemDialog(),
+                          style: FilledButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
+                            ),
+                          ),
+                          icon: const Icon(Icons.add_box_outlined, size: 16),
+                          label: const Text('Custom Item'),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -1045,11 +1055,7 @@ class _CartScreenState extends State<CartScreen> {
             ),
           ),
           const Divider(height: 1, color: AppTheme.borderSubtle),
-          Expanded(
-            child: items.isEmpty
-                ? _buildEmptyCartBody()
-                : _buildItemsList(items),
-          ),
+          if (shrinkWrap) bodyWidget else Expanded(child: bodyWidget),
         ],
       ),
     );
@@ -1132,133 +1138,141 @@ class _CartScreenState extends State<CartScreen> {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppTheme.borderSubtle),
       ),
-      child: Row(
-        children: [
-          ProductImage(
-            resolvedFilePath: item.isCustomItem
-                ? product.imageRelativePath
-                : widget.controller
-                    .resolveImageFilePath(product.imageRelativePath),
-            productName: product.name,
-            width: 56,
-            height: 56,
-            borderRadius: 10,
-            iconSize: 24,
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isCompactRow = constraints.maxWidth < 520;
+          final productInfo = Row(
+            children: [
+              ProductImage(
+                resolvedFilePath: item.isCustomItem
+                    ? product.imageRelativePath
+                    : widget.controller
+                          .resolveImageFilePath(product.imageRelativePath),
+                productName: product.name,
+                width: 52,
+                height: 52,
+                borderRadius: 10,
+                iconSize: 22,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Flexible(
-                      child: Text(
-                        product.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 14.5,
-                          color: AppTheme.textPrimary,
-                        ),
-                      ),
-                    ),
-                    if (item.isCustomItem) ...[
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 1.5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEDE9FE),
-                          borderRadius: BorderRadius.circular(5),
-                          border: Border.all(color: const Color(0xFFC4B5FD)),
-                        ),
-                        child: const Text(
-                          'Custom',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF6D28D9),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 5),
-                Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: [
-                    if (product.priceCode.isNotEmpty)
-                      PriceCodeTag(
-                        code: product.priceCode,
-                        compact: true,
-                      ),
-                    _CartPriceField(
-                      unitPrice: item.unitPrice,
-                      isCustomPrice: item.hasCustomPrice,
-                      isWholesale: item.useWholesalePrice,
-                      onCommit: (price) => widget.controller
-                          .updateCartItemPriceByKey(itemKey, price),
-                    ),
-                    if (item.hasCustomPrice) ...[
-                      Text(
-                        formatCurrency(item.defaultUnitPrice),
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: AppTheme.textSecondary,
-                          decoration: TextDecoration.lineThrough,
-                        ),
-                      ),
-                      Tooltip(
-                        message:
-                            'Reset to default (${formatCurrency(item.defaultUnitPrice)})',
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(6),
-                          onTap: () => widget.controller
-                              .updateCartItemPriceByKey(itemKey, null),
-                          child: const Padding(
-                            padding: EdgeInsets.all(3),
-                            child: Icon(
-                              Icons.restart_alt_rounded,
-                              size: 16,
-                              color: AppTheme.primary,
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            product.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14.5,
+                              color: AppTheme.textPrimary,
                             ),
                           ),
                         ),
-                      ),
-                    ],
-                    if (product.warranty.isNotEmpty)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 1.5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppTheme.primaryLight.withValues(alpha: 0.45),
-                          borderRadius: BorderRadius.circular(5),
-                        ),
-                        child: Text(
-                          'Warranty: ${product.warranty}',
-                          style: const TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w600,
-                            color: AppTheme.primary,
+                        if (item.isCustomItem) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 1.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFEDE9FE),
+                              borderRadius: BorderRadius.circular(5),
+                              border: Border.all(
+                                color: const Color(0xFFC4B5FD),
+                              ),
+                            ),
+                            child: const Text(
+                              'Custom',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF6D28D9),
+                              ),
+                            ),
                           ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 5),
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        if (product.priceCode.isNotEmpty)
+                          PriceCodeTag(
+                            code: product.priceCode,
+                            compact: true,
+                          ),
+                        _CartPriceField(
+                          unitPrice: item.unitPrice,
+                          isCustomPrice: item.hasCustomPrice,
+                          isWholesale: item.useWholesalePrice,
+                          onCommit: (price) => widget.controller
+                              .updateCartItemPriceByKey(itemKey, price),
                         ),
-                      ),
+                        if (item.hasCustomPrice) ...[
+                          Text(
+                            formatCurrency(item.defaultUnitPrice),
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: AppTheme.textSecondary,
+                              decoration: TextDecoration.lineThrough,
+                            ),
+                          ),
+                          Tooltip(
+                            message:
+                                'Reset to default (${formatCurrency(item.defaultUnitPrice)})',
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(6),
+                              onTap: () => widget.controller
+                                  .updateCartItemPriceByKey(itemKey, null),
+                              child: const Padding(
+                                padding: EdgeInsets.all(3),
+                                child: Icon(
+                                  Icons.restart_alt_rounded,
+                                  size: 16,
+                                  color: AppTheme.primary,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                        if (product.warranty.isNotEmpty)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 1.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color:
+                                  AppTheme.primaryLight.withValues(alpha: 0.45),
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            child: Text(
+                              'Warranty: ${product.warranty}',
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppTheme.primary,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                   ],
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Container(
+              ),
+            ],
+          );
+
+          final qtyWidget = Container(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
             decoration: BoxDecoration(
               color: Colors.white,
@@ -1294,24 +1308,26 @@ class _CartScreenState extends State<CartScreen> {
                 ),
               ],
             ),
-          ),
-          const SizedBox(width: 16),
-          SizedBox(
-            width: 110,
-            child: Text(
-              formatCurrency(item.lineTotal),
-              textAlign: TextAlign.right,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 15.5,
-                fontWeight: FontWeight.w800,
-                color: AppTheme.primary,
+          );
+
+          final totalWidget = Align(
+            alignment: Alignment.centerRight,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Text(
+                formatCurrency(item.lineTotal),
+                maxLines: 1,
+                style: const TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w800,
+                  color: AppTheme.primary,
+                ),
               ),
             ),
-          ),
-          const SizedBox(width: 8),
-          IconButton(
+          );
+
+          final deleteBtn = IconButton(
             tooltip: 'Remove item',
             onPressed: () => widget.controller.removeCartItemByKey(itemKey),
             icon: const Icon(
@@ -1319,8 +1335,42 @@ class _CartScreenState extends State<CartScreen> {
               size: 20,
               color: Colors.redAccent,
             ),
-          ),
-        ],
+          );
+
+          if (isCompactRow) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                productInfo,
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    qtyWidget,
+                    const SizedBox(width: 10),
+                    Expanded(child: totalWidget),
+                    const SizedBox(width: 4),
+                    deleteBtn,
+                  ],
+                ),
+              ],
+            );
+          }
+
+          return Row(
+            children: [
+              Expanded(child: productInfo),
+              const SizedBox(width: 12),
+              qtyWidget,
+              const SizedBox(width: 14),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 96, maxWidth: 136),
+                child: totalWidget,
+              ),
+              const SizedBox(width: 6),
+              deleteBtn,
+            ],
+          );
+        },
       ),
     );
   }
@@ -1589,6 +1639,17 @@ class _CartScreenState extends State<CartScreen> {
               ),
             ),
           ],
+          const SizedBox(height: 10),
+          TextField(
+            controller: _notesController,
+            decoration: const InputDecoration(
+              labelText: 'Bill Note / Remarks (Optional)',
+              hintText: 'e.g. Checked OK, delivered via Ali',
+              prefixIcon: Icon(Icons.note_alt_outlined, size: 18),
+              isDense: true,
+            ),
+            onChanged: widget.controller.setActiveCartNotes,
+          ),
           const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(14),
@@ -1771,14 +1832,21 @@ class _CartScreenState extends State<CartScreen> {
                         color: AppTheme.textPrimary,
                       ),
                     ),
-                    Text(
-                      formatCurrency(activeCart.grandTotal),
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                        color: activeCart.isKhataSale
-                            ? const Color(0xFFB45309)
-                            : AppTheme.primary,
+                    const SizedBox(width: 12),
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          formatCurrency(activeCart.grandTotal),
+                          style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w800,
+                            color: activeCart.isKhataSale
+                                ? const Color(0xFFB45309)
+                                : AppTheme.primary,
+                          ),
+                        ),
                       ),
                     ),
                   ],
@@ -2037,7 +2105,7 @@ class _CartPriceFieldState extends State<_CartPriceField> {
     }
 
     return SizedBox(
-      width: 100,
+      width: 124,
       height: 28,
       child: TextField(
         controller: _controller,

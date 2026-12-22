@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/models/product.dart';
@@ -6,9 +7,11 @@ import '../shortcuts/app_shortcuts.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_search_field.dart';
 import '../widgets/cart_drawer.dart';
+import '../widgets/category_filter_bar.dart';
 import '../widgets/customer_dialogs.dart';
 import '../widgets/product_badges.dart';
 import '../widgets/product_image.dart';
+import '../widgets/product_sort_dropdown.dart';
 import '../widgets/return_items_dialog.dart';
 import '../widgets/view_mode_toggle.dart';
 
@@ -117,48 +120,11 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildCategoryFilterBar() {
-    final categories = widget.controller.availableCategories;
-    final selected = widget.controller.homeCategoryFilter;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 7),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(bottom: BorderSide(color: AppTheme.borderSubtle)),
-      ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            const Icon(
-              Icons.category_outlined,
-              size: 15,
-              color: AppTheme.textSecondary,
-            ),
-            const SizedBox(width: 8),
-            ChoiceChip(
-              label: const Text('All Categories', style: TextStyle(fontSize: 12)),
-              selected: selected.isEmpty,
-              selectedColor: AppTheme.primaryLight,
-              visualDensity: VisualDensity.compact,
-              onSelected: (_) => widget.controller.setHomeCategoryFilter(''),
-            ),
-            const SizedBox(width: 6),
-            for (final cat in categories) ...[
-              ChoiceChip(
-                label: Text(cat, style: const TextStyle(fontSize: 12)),
-                selected: selected == cat,
-                selectedColor: AppTheme.primaryLight,
-                visualDensity: VisualDensity.compact,
-                onSelected: (_) => widget.controller.setHomeCategoryFilter(
-                  selected == cat ? '' : cat,
-                ),
-              ),
-              const SizedBox(width: 6),
-            ],
-          ],
-        ),
-      ),
+    return CategoryFilterBar(
+      categories: widget.controller.availableCategories,
+      selectedCategory: widget.controller.homeCategoryFilter,
+      onSelectCategory: widget.controller.setHomeCategoryFilter,
+      backgroundColor: Colors.white,
     );
   }
 
@@ -230,8 +196,14 @@ class _HomeScreenState extends State<HomeScreen> {
             onSizeChanged: widget.controller.setGridCardSize,
           );
 
+          final sortBtn = ProductSortDropdown(
+            value: widget.controller.homeSort,
+            onSelected: widget.controller.setHomeSort,
+            tooltip: 'Sort products',
+          );
+
           final returnBtn = Tooltip(
-            message: 'Saman Wapsi / Return',
+            message: 'Product Return',
             child: OutlinedButton.icon(
               onPressed: _openQuickReturn,
               style: OutlinedButton.styleFrom(
@@ -271,6 +243,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       runSpacing: 8,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
+                        sortBtn,
                         returnBtn,
                         viewToggle,
                         cartBtn,
@@ -290,21 +263,23 @@ class _HomeScreenState extends State<HomeScreen> {
                 constraints: const BoxConstraints(minWidth: 140, maxWidth: 210),
                 child: titleBlock,
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 14),
               Expanded(
                 child: Align(
                   alignment: Alignment.center,
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 460),
+                    constraints: const BoxConstraints(maxWidth: 440),
                     child: _buildHeaderSearchField(),
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
+              sortBtn,
+              const SizedBox(width: 8),
               returnBtn,
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               viewToggle,
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               cartBtn,
             ],
           );
@@ -468,10 +443,18 @@ class _HomeScreenState extends State<HomeScreen> {
                     color: AppTheme.textPrimary,
                   ),
                 ),
-                if (product.serialNumber.isNotEmpty) ...[
+                if (product.serialNumber.isNotEmpty ||
+                    product.category.isNotEmpty ||
+                    product.warranty.isNotEmpty) ...[
                   const SizedBox(height: 2),
                   Text(
-                    'SN: ${product.serialNumber}',
+                    [
+                      if (product.category.isNotEmpty) product.category,
+                      if (product.warranty.isNotEmpty)
+                        'Wty: ${product.warranty}',
+                      if (product.serialNumber.isNotEmpty)
+                        'SN: ${product.serialNumber}',
+                    ].join(' • '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -503,34 +486,113 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 SizedBox(height: isXS ? 5 : (isSmall ? 7 : 10)),
                 SizedBox(
-                  height: isXS ? 30 : (isSmall ? 34 : 40),
-                  child: FilledButton.icon(
-                    onPressed: canAdd ? () => _handleAddToCart(product) : null,
-                    style: isSmall
-                        ? FilledButton.styleFrom(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: isXS ? 6 : 10,
+                  height: isXS ? 32 : (isSmall ? 34 : 40),
+                  child: inCartQty > 0 && product.id != null
+                      ? Material(
+                          color: AppTheme.primaryLight,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(9),
+                            side: BorderSide(
+                              color: AppTheme.primary.withValues(alpha: 0.4),
                             ),
-                          )
-                        : null,
-                    icon: Icon(
-                      Icons.add_shopping_cart_rounded,
-                      size: isXS ? 13 : (isSmall ? 15 : 17),
-                    ),
-                    label: Text(
-                      product.quantity <= 0
-                          ? 'Out of Stock'
-                          : (inCartQty > 0
-                                ? 'Add ($inCartQty)'
-                                : 'Add to Cart'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: isXS ? 11.5 : (isSmall ? 12.5 : 13.5),
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: Row(
+                            children: [
+                              InkWell(
+                                onTap: () =>
+                                    widget.controller.updateCartQuantity(
+                                      product.id!,
+                                      inCartQty - 1,
+                                    ),
+                                child: SizedBox(
+                                  width: isXS ? 30 : 36,
+                                  height: double.infinity,
+                                  child: Tooltip(
+                                    message: 'Remove 1 from cart',
+                                    child: Center(
+                                      child: Icon(
+                                        Icons.remove_rounded,
+                                        size: isXS ? 16 : 18,
+                                        color: AppTheme.primary,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 3,
+                                  ),
+                                  child: _HomeCartQuantityField(
+                                    quantity: inCartQty,
+                                    maxQuantity: availableQty,
+                                    compact: isXS,
+                                    onCommit: (qty) =>
+                                        widget.controller.updateCartQuantity(
+                                          product.id!,
+                                          qty,
+                                        ),
+                                  ),
+                                ),
+                              ),
+                              InkWell(
+                                onTap: canAdd
+                                    ? () => widget.controller
+                                        .updateCartQuantity(
+                                          product.id!,
+                                          inCartQty + 1,
+                                        )
+                                    : null,
+                                child: SizedBox(
+                                  width: isXS ? 30 : 36,
+                                  height: double.infinity,
+                                  child: Tooltip(
+                                    message: canAdd
+                                        ? 'Add 1 more to cart'
+                                        : 'Max stock reached',
+                                    child: Center(
+                                      child: Icon(
+                                        Icons.add_rounded,
+                                        size: isXS ? 16 : 18,
+                                        color: canAdd
+                                            ? AppTheme.primary
+                                            : AppTheme.textSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      : FilledButton.icon(
+                          onPressed:
+                              canAdd ? () => _handleAddToCart(product) : null,
+                          style: isSmall
+                              ? FilledButton.styleFrom(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: isXS ? 6 : 10,
+                                  ),
+                                )
+                              : null,
+                          icon: Icon(
+                            Icons.add_shopping_cart_rounded,
+                            size: isXS ? 13 : (isSmall ? 15 : 17),
+                          ),
+                          label: Text(
+                            product.quantity <= 0
+                                ? 'Out of Stock'
+                                : 'Add to Cart',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: isXS ? 11.5 : (isSmall ? 12.5 : 13.5),
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
                 ),
               ],
             ),
@@ -554,77 +616,199 @@ class _HomeScreenState extends State<HomeScreen> {
         return _HoverableProductCard(
           child: Padding(
             padding: const EdgeInsets.all(12),
-            child: Row(
-              children: [
-                ProductImage(
-                  resolvedFilePath: widget.controller.resolveImageFilePath(
-                    product.imageRelativePath,
-                  ),
-                  productName: product.name,
-                  width: 74,
-                  height: 74,
-                  borderRadius: 10,
-                  iconSize: 30,
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        product.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.textPrimary,
-                        ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final isCompact = constraints.maxWidth < 560;
+                final infoSection = Row(
+                  children: [
+                    ProductImage(
+                      resolvedFilePath: widget.controller.resolveImageFilePath(
+                        product.imageRelativePath,
                       ),
-                      if (product.serialNumber.isNotEmpty) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          'SN: ${product.serialNumber}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: AppTheme.textSecondary,
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 10,
-                        runSpacing: 6,
-                        crossAxisAlignment: WrapCrossAlignment.center,
+                      productName: product.name,
+                      width: isCompact ? 60 : 74,
+                      height: isCompact ? 60 : 74,
+                      borderRadius: 10,
+                      iconSize: isCompact ? 26 : 30,
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          QuantityBadge(quantity: product.quantity),
-                          PriceCodeTag(code: product.priceCode),
-                          ProductPriceDisplay(
-                            retailPrice: product.sellingPrice,
-                            wholesalePrice: product.wholesalePrice,
-                            compact: true,
+                          Text(
+                            product.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.textPrimary,
+                            ),
+                          ),
+                          if (product.serialNumber.isNotEmpty ||
+                              product.category.isNotEmpty ||
+                              product.warranty.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              [
+                                if (product.category.isNotEmpty)
+                                  product.category,
+                                if (product.warranty.isNotEmpty)
+                                  'Warranty: ${product.warranty}',
+                                if (product.serialNumber.isNotEmpty)
+                                  'SN: ${product.serialNumber}',
+                              ].join(' • '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppTheme.textSecondary,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              QuantityBadge(
+                                quantity: product.quantity,
+                                compact: isCompact,
+                              ),
+                              PriceCodeTag(
+                                code: product.priceCode,
+                                compact: isCompact,
+                              ),
+                              ProductPriceDisplay(
+                                retailPrice: product.sellingPrice,
+                                wholesalePrice: product.wholesalePrice,
+                                compact: true,
+                              ),
+                            ],
                           ),
                         ],
                       ),
+                    ),
+                  ],
+                );
+
+                final actionControl = inCartQty > 0 && product.id != null
+                    ? Material(
+                        color: AppTheme.primaryLight,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(9),
+                          side: BorderSide(
+                            color: AppTheme.primary.withValues(alpha: 0.4),
+                          ),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            InkWell(
+                              onTap: () =>
+                                  widget.controller.updateCartQuantity(
+                                    product.id!,
+                                    inCartQty - 1,
+                                  ),
+                              child: const SizedBox(
+                                width: 34,
+                                height: 34,
+                                child: Tooltip(
+                                  message: 'Remove 1 from cart',
+                                  child: Center(
+                                    child: Icon(
+                                      Icons.remove_rounded,
+                                      size: 18,
+                                      color: AppTheme.primary,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 3),
+                              child: SizedBox(
+                                width: 56,
+                                height: 28,
+                                child: _HomeCartQuantityField(
+                                  quantity: inCartQty,
+                                  maxQuantity: availableQty,
+                                  compact: false,
+                                  onCommit: (qty) =>
+                                      widget.controller.updateCartQuantity(
+                                        product.id!,
+                                        qty,
+                                      ),
+                                ),
+                              ),
+                            ),
+                            InkWell(
+                              onTap: canAdd
+                                  ? () => widget.controller.updateCartQuantity(
+                                        product.id!,
+                                        inCartQty + 1,
+                                      )
+                                  : null,
+                              child: SizedBox(
+                                width: 34,
+                                height: 34,
+                                child: Tooltip(
+                                  message: canAdd
+                                      ? 'Add 1 more to cart'
+                                      : 'Max stock reached',
+                                  child: Center(
+                                    child: Icon(
+                                      Icons.add_rounded,
+                                      size: 18,
+                                      color: canAdd
+                                          ? AppTheme.primary
+                                          : AppTheme.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    : FilledButton.icon(
+                        onPressed:
+                            canAdd ? () => _handleAddToCart(product) : null,
+                        icon: const Icon(
+                          Icons.add_shopping_cart_rounded,
+                          size: 18,
+                        ),
+                        label: Text(
+                          product.quantity <= 0 ? 'Out of Stock' : 'Add to Cart',
+                        ),
+                      );
+
+                if (isCompact) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      infoSection,
+                      const SizedBox(height: 10),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: actionControl,
+                      ),
                     ],
-                  ),
-                ),
-                const SizedBox(width: 16),
-                FilledButton.icon(
-                  onPressed: canAdd ? () => _handleAddToCart(product) : null,
-                  icon: const Icon(Icons.add_shopping_cart_rounded, size: 18),
-                  label: Text(
-                    product.quantity <= 0
-                        ? 'Out of Stock'
-                        : (inCartQty > 0
-                              ? 'Add to Cart ($inCartQty)'
-                              : 'Add to Cart'),
-                  ),
-                ),
-              ],
+                  );
+                }
+
+                return Row(
+                  children: [
+                    Expanded(child: infoSection),
+                    const SizedBox(width: 14),
+                    actionControl,
+                  ],
+                );
+              },
             ),
           ),
         );
@@ -723,6 +907,129 @@ class _HoverableProductCardState extends State<_HoverableProductCard> {
           ],
         ),
         child: widget.child,
+      ),
+    );
+  }
+}
+
+class _HomeCartQuantityField extends StatefulWidget {
+  const _HomeCartQuantityField({
+    required this.quantity,
+    required this.maxQuantity,
+    required this.compact,
+    required this.onCommit,
+  });
+
+  final int quantity;
+  final int maxQuantity;
+  final bool compact;
+  final ValueChanged<int> onCommit;
+
+  @override
+  State<_HomeCartQuantityField> createState() => _HomeCartQuantityFieldState();
+}
+
+class _HomeCartQuantityFieldState extends State<_HomeCartQuantityField> {
+  late final TextEditingController _controller;
+  late final FocusNode _focusNode;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: '${widget.quantity}');
+    _focusNode = FocusNode()..addListener(_onFocusChange);
+  }
+
+  @override
+  void didUpdateWidget(covariant _HomeCartQuantityField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.quantity != widget.quantity) {
+      _syncText(widget.quantity);
+    }
+  }
+
+  @override
+  void dispose() {
+    _focusNode.removeListener(_onFocusChange);
+    _focusNode.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _onFocusChange() {
+    if (_focusNode.hasFocus) {
+      _controller.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _controller.text.length,
+      );
+    } else {
+      _commit();
+    }
+  }
+
+  void _syncText(int value) {
+    final text = '$value';
+    if (_controller.text != text) {
+      _controller.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+    }
+  }
+
+  void _commit() {
+    final parsed = int.tryParse(_controller.text.trim());
+    if (parsed == null) {
+      _syncText(widget.quantity);
+      return;
+    }
+    final clamped = parsed.clamp(0, widget.maxQuantity);
+    if (clamped != widget.quantity) {
+      widget.onCommit(clamped);
+    }
+    _syncText(clamped > 0 ? clamped : widget.quantity);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: 'Type quantity directly (max ${widget.maxQuantity})',
+      child: Container(
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(
+            color: AppTheme.primary.withValues(alpha: 0.35),
+          ),
+        ),
+        child: TextField(
+          controller: _controller,
+          focusNode: _focusNode,
+          keyboardType: TextInputType.number,
+          textInputAction: TextInputAction.done,
+          textAlign: TextAlign.center,
+          textAlignVertical: TextAlignVertical.center,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          style: TextStyle(
+            fontSize: widget.compact ? 11.5 : 13,
+            fontWeight: FontWeight.w800,
+            color: AppTheme.primary,
+          ),
+          decoration: const InputDecoration(
+            isDense: true,
+            isCollapsed: true,
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+            filled: false,
+            contentPadding: EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+          ),
+          onSubmitted: (_) {
+            _commit();
+            _focusNode.unfocus();
+          },
+        ),
       ),
     );
   }

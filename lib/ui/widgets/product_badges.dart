@@ -130,10 +130,13 @@ class ProductPriceDisplay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final retailText = formatCurrency(retailPrice);
+    final wholesaleText = formatCurrency(wholesalePrice);
+
     return Container(
       padding: EdgeInsets.symmetric(
-        horizontal: compact ? 9 : 11,
-        vertical: compact ? 6 : 8,
+        horizontal: compact ? 8 : 11,
+        vertical: compact ? 5 : 8,
       ),
       decoration: BoxDecoration(
         color: const Color(0xFFF8FAFC),
@@ -141,51 +144,60 @@ class ProductPriceDisplay extends StatelessWidget {
         border: Border.all(color: AppTheme.borderSubtle),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Retail: ',
-                style: TextStyle(
-                  fontSize: compact ? 11.5 : 12,
-                  fontWeight: FontWeight.w600,
-                  color: AppTheme.textSecondary,
+          Tooltip(
+            message: 'Retail: $retailText',
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Retail: ',
+                      style: TextStyle(
+                        fontSize: compact ? 11 : 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                    Text(
+                      retailText,
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: compact ? 13.5 : 15.5,
+                        fontWeight: FontWeight.w800,
+                        color: AppTheme.primary,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              Flexible(
-                child: Text(
-                  formatCurrency(retailPrice),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: compact ? 14 : 15.5,
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.primary,
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
           const SizedBox(height: 2),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
+          Tooltip(
+            message: 'Wholesale: $wholesaleText',
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
                 child: Text(
-                  'Wholesale: ${formatCurrency(wholesalePrice)}',
+                  '${compact ? 'W/S' : 'Wholesale'}: $wholesaleText',
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: compact ? 11.5 : 12,
+                    fontSize: compact ? 11 : 12,
                     fontWeight: FontWeight.w700,
                     color: const Color(0xFFB45309),
                   ),
                 ),
               ),
-            ],
+            ),
           ),
         ],
       ),

@@ -17,6 +17,7 @@ import '../domain/models/product.dart';
 import '../domain/models/sale_receipt.dart';
 import '../domain/models/security_settings.dart';
 import '../domain/models/shop_expense.dart';
+import '../domain/models/stock_purchase.dart';
 import '../domain/repositories/inventory_repository.dart';
 import '../services/update_service.dart';
 
@@ -25,6 +26,17 @@ enum AppTab { home, cart, inventory, khata, receipts, analytics, settings }
 enum HomeStockFilter { all, inStock, lowOrOut }
 
 enum InventoryStockFilter { all, lowStock, outOfStock }
+
+enum ProductSortOption {
+  newest('Newest'),
+  nameAsc('Name (A–Z)'),
+  priceLowHigh('Price: Low → High'),
+  priceHighLow('Price: High → Low'),
+  lowStockFirst('Low Stock First');
+
+  const ProductSortOption(this.label);
+  final String label;
+}
 
 enum GridCardSize {
   extraSmall('XS', 162, 294),
@@ -49,6 +61,8 @@ class ShopController extends ChangeNotifier {
   GridCardSize _gridCardSize = GridCardSize.extraSmall;
   HomeStockFilter _homeStockFilter = HomeStockFilter.all;
   InventoryStockFilter _inventoryStockFilter = InventoryStockFilter.all;
+  ProductSortOption _homeSort = ProductSortOption.newest;
+  ProductSortOption _inventorySort = ProductSortOption.newest;
   bool _isLoading = false;
   String? _errorMessage;
 
@@ -76,6 +90,7 @@ class ShopController extends ChangeNotifier {
   List<AuditLogEntry> _auditLogs = [];
   List<DayClosingRecord> _dayClosings = [];
   List<ShopExpense> _expenses = [];
+  List<StockPurchase> _stockPurchases = [];
   BillSettings _billSettings = const BillSettings();
   SecuritySettings _securitySettings = const SecuritySettings();
   String _updateFeedUrl = kDefaultUpdateFeedUrl;
@@ -94,6 +109,8 @@ class ShopController extends ChangeNotifier {
   GridCardSize get gridCardSize => _gridCardSize;
   HomeStockFilter get homeStockFilter => _homeStockFilter;
   InventoryStockFilter get inventoryStockFilter => _inventoryStockFilter;
+  ProductSortOption get homeSort => _homeSort;
+  ProductSortOption get inventorySort => _inventorySort;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
 
@@ -118,6 +135,8 @@ class ShopController extends ChangeNotifier {
   List<AuditLogEntry> get auditLogs => List.unmodifiable(_auditLogs);
   List<DayClosingRecord> get dayClosings => List.unmodifiable(_dayClosings);
   List<ShopExpense> get allExpenses => List.unmodifiable(_expenses);
+  List<StockPurchase> get allStockPurchases =>
+      List.unmodifiable(_stockPurchases);
   BillSettings get billSettings => _billSettings;
   SecuritySettings get securitySettings => _securitySettings;
   String get updateFeedUrl => _updateFeedUrl;
@@ -204,6 +223,28 @@ class ShopController extends ChangeNotifier {
     _cachedOutOfStockCount = outOfStock;
   }
 
+  List<Product> _sortProducts(List<Product> list, ProductSortOption option) {
+    final sorted = List<Product>.from(list);
+    switch (option) {
+      case ProductSortOption.newest:
+        return sorted;
+      case ProductSortOption.nameAsc:
+        sorted.sort(
+          (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+        );
+        return sorted;
+      case ProductSortOption.priceLowHigh:
+        sorted.sort((a, b) => a.sellingPrice.compareTo(b.sellingPrice));
+        return sorted;
+      case ProductSortOption.priceHighLow:
+        sorted.sort((a, b) => b.sellingPrice.compareTo(a.sellingPrice));
+        return sorted;
+      case ProductSortOption.lowStockFirst:
+        sorted.sort((a, b) => a.quantity.compareTo(b.quantity));
+        return sorted;
+    }
+  }
+
   void _recomputeHomeProducts() {
     var searched = _filterProducts(_homeSearchQuery);
     if (_homeCategoryFilter.isNotEmpty) {
@@ -211,12 +252,13 @@ class ShopController extends ChangeNotifier {
           .where((p) => p.category.trim() == _homeCategoryFilter)
           .toList();
     }
-    _cachedHomeProducts = switch (_homeStockFilter) {
+    final filtered = switch (_homeStockFilter) {
       HomeStockFilter.all => searched,
       HomeStockFilter.inStock => searched.where((p) => p.quantity > 0).toList(),
       HomeStockFilter.lowOrOut =>
         searched.where((p) => p.quantity <= 3).toList(),
     };
+    _cachedHomeProducts = _sortProducts(filtered, _homeSort);
   }
 
   void _recomputeInventoryProducts() {
@@ -226,13 +268,14 @@ class ShopController extends ChangeNotifier {
           .where((p) => p.category.trim() == _inventoryCategoryFilter)
           .toList();
     }
-    _cachedInventoryProducts = switch (_inventoryStockFilter) {
+    final filtered = switch (_inventoryStockFilter) {
       InventoryStockFilter.all => searched,
       InventoryStockFilter.lowStock =>
         searched.where((p) => p.quantity > 0 && p.quantity <= 3).toList(),
       InventoryStockFilter.outOfStock =>
         searched.where((p) => p.quantity <= 0).toList(),
     };
+    _cachedInventoryProducts = _sortProducts(filtered, _inventorySort);
   }
 
   List<SaleReceipt> get filteredReceipts {
@@ -286,6 +329,7 @@ class ShopController extends ChangeNotifier {
         reloadAuditLogs(notify: false),
         reloadDayClosings(notify: false),
         reloadExpenses(notify: false),
+        reloadStockPurchases(notify: false),
       ]);
       await _restorePendingCarts();
     } catch (e) {
@@ -378,8 +422,49 @@ class ShopController extends ChangeNotifier {
       reloadAuditLogs(notify: false),
       reloadDayClosings(notify: false),
       reloadExpenses(notify: false),
+      reloadStockPurchases(notify: false),
     ]);
     notifyListeners();
+  }
+
+  Future<void> reloadStockPurchases({bool notify = true}) async {
+    _stockPurchases = await _repository.getAllStockPurchases();
+    if (notify) notifyListeners();
+  }
+
+  Future<StockPurchase> recordStockPurchase({
+    required Product product,
+    required int quantity,
+    required double unitCost,
+    String supplierName = '',
+    String notes = '',
+  }) async {
+    final created = await _repository.recordStockPurchase(
+      product: product,
+      quantity: quantity,
+      unitCost: unitCost,
+      supplierName: supplierName,
+      notes: notes,
+    );
+    await Future.wait([
+      reloadProducts(notify: false),
+      reloadStockPurchases(notify: false),
+      reloadAuditLogs(notify: false),
+    ]);
+    notifyListeners();
+    return created;
+  }
+
+  Future<String> backupDataToDirectory(String targetParentDir) {
+    return _repository.backupDataToDirectory(targetParentDir);
+  }
+
+  Future<void> restoreDataFromDirectory(String sourceDir) async {
+    await _repository.restoreDataFromDirectory(sourceDir);
+    _customerCarts.clear();
+    _activeCartIndex = -1;
+    _savePendingCarts();
+    await refreshAll();
   }
 
   Future<void> reloadExpenses({bool notify = true}) async {
@@ -509,6 +594,20 @@ class ShopController extends ChangeNotifier {
     if (_homeStockFilter == filter) return;
     _homeStockFilter = filter;
     _recomputeHomeProducts();
+    notifyListeners();
+  }
+
+  void setHomeSort(ProductSortOption sort) {
+    if (_homeSort == sort) return;
+    _homeSort = sort;
+    _recomputeHomeProducts();
+    notifyListeners();
+  }
+
+  void setInventorySort(ProductSortOption sort) {
+    if (_inventorySort == sort) return;
+    _inventorySort = sort;
+    _recomputeInventoryProducts();
     notifyListeners();
   }
 
@@ -750,6 +849,13 @@ class ShopController extends ChangeNotifier {
       cashReceived: cash,
       clearCashReceived: cash == null,
     );
+    notifyListeners();
+  }
+
+  void setActiveCartNotes(String notes) {
+    final current = activeCart;
+    if (current == null || current.notes == notes) return;
+    _customerCarts[_activeCartIndex] = current.copyWith(notes: notes);
     notifyListeners();
   }
 
@@ -1052,6 +1158,7 @@ class ShopController extends ChangeNotifier {
       customerPhone: cart.displayPhone,
       discount: cart.effectiveDiscount,
       cashReceived: cart.cashReceived,
+      notes: cart.notes,
     );
 
     closeCustomerCart(_activeCartIndex);
@@ -1444,6 +1551,7 @@ class ShopController extends ChangeNotifier {
           'isWholesale': cart.isWholesale,
           'discount': cart.discount,
           'cashReceived': cart.cashReceived,
+          'notes': cart.notes,
           'items': cart.items
               .where((item) => item.isCustomItem || item.product.id != null)
               .map(
@@ -1614,6 +1722,7 @@ class ShopController extends ChangeNotifier {
               items: restoredItems,
               discount: (entry['discount'] as num?)?.toDouble() ?? 0.0,
               cashReceived: (entry['cashReceived'] as num?)?.toDouble(),
+              notes: (entry['notes'] as String?) ?? '',
             ),
           );
         }

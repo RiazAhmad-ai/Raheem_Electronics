@@ -314,8 +314,10 @@ class _AppShellState extends State<AppShell> {
                         )
                       : LayoutBuilder(
                           builder: (context, constraints) {
-                            final sidebarWidth =
-                                constraints.maxWidth < 960 ? 196.0 : 224.0;
+                            final isCompactSidebar = constraints.maxWidth < 760;
+                            final sidebarWidth = isCompactSidebar
+                                ? 72.0
+                                : (constraints.maxWidth < 1020 ? 192.0 : 224.0);
                             return Row(
                               children: [
                                 AppSidebar(
@@ -327,6 +329,7 @@ class _AppShellState extends State<AppShell> {
                                       widget.controller.errorMessage == null,
                                   cartItemCount:
                                       widget.controller.cartTotalUnits,
+                                  compact: isCompactSidebar,
                                   width: sidebarWidth,
                                 ),
                                 Expanded(

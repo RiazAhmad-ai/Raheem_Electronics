@@ -165,6 +165,87 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _backupDataNow() async {
+    final pickedUri = await FilePicker.pickDirectory(
+      dialogTitle: 'Select Destination Folder / USB for Backup',
+    );
+    if (pickedUri == null) return;
+    final targetDir = pickedUri.toFilePath();
+    if (targetDir.trim().isEmpty) return;
+
+    try {
+      final createdPath = await widget.controller.backupDataToDirectory(
+        targetDir,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Backup saved successfully to:\n$createdPath'),
+          backgroundColor: AppTheme.primary,
+          duration: const Duration(seconds: 4),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Backup failed: $e'),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    }
+  }
+
+  Future<void> _restoreFromBackup() async {
+    final pickedUri = await FilePicker.pickDirectory(
+      dialogTitle: 'Select Backup Folder (containing rahim_electronics.db)',
+    );
+    if (pickedUri == null) return;
+    final sourceDir = pickedUri.toFilePath();
+    if (sourceDir.trim().isEmpty || !mounted) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Restore Data from Backup?'),
+        content: Text(
+          'Source Folder:\n$sourceDir\n\n'
+          'This will replace your current database and images with the selected backup.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Restore Now'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    try {
+      await widget.controller.restoreDataFromDirectory(sourceDir);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Backup restored successfully! All data reloaded.'),
+          backgroundColor: AppTheme.primary,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Restore failed: $e'),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    }
+  }
+
   Future<void> _changeDataDirectory() async {
     final pickedUri = await FilePicker.pickDirectory(
       dialogTitle: 'Select Portable Database Folder',
@@ -969,6 +1050,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     icon: const Icon(Icons.folder_open_rounded, size: 17),
                     label: const Text('Open Folder'),
                   ),
+                FilledButton.tonalIcon(
+                  onPressed: _backupDataNow,
+                  icon: const Icon(Icons.backup_outlined, size: 17),
+                  label: const Text('Backup Now (USB / Folder)'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _restoreFromBackup,
+                  icon: const Icon(Icons.restore_rounded, size: 17),
+                  label: const Text('Restore Backup'),
+                ),
                 FilledButton.icon(
                   onPressed: _changeDataDirectory,
                   icon: const Icon(Icons.drive_file_move_outlined, size: 17),

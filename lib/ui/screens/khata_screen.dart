@@ -5,6 +5,7 @@ import '../../domain/models/khata_account.dart';
 import '../../domain/models/khata_entry.dart';
 import '../../domain/models/product.dart';
 import '../../domain/models/sale_receipt.dart';
+import '../../services/csv_export_service.dart';
 import '../../services/receipt_pdf_service.dart';
 import '../../state/shop_controller.dart';
 import '../shortcuts/app_shortcuts.dart';
@@ -36,6 +37,7 @@ class KhataScreen extends StatefulWidget {
 class _KhataScreenState extends State<KhataScreen> {
   late final TextEditingController _searchController;
   final FocusNode _searchFocusNode = FocusNode();
+  bool _narrowShowDetail = false;
   _KhataDetailTab _detailTab = _KhataDetailTab.ledger;
 
   @override
@@ -294,6 +296,46 @@ class _KhataScreenState extends State<KhataScreen> {
               ? _buildEmptyKhataState()
               : LayoutBuilder(
                   builder: (context, constraints) {
+                    if (constraints.maxWidth < 680) {
+                      if (_narrowShowDetail && selected != null) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Container(
+                              color: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              child: Row(
+                                children: [
+                                  TextButton.icon(
+                                    onPressed: () => setState(
+                                      () => _narrowShowDetail = false,
+                                    ),
+                                    icon: const Icon(
+                                      Icons.arrow_back_rounded,
+                                      size: 18,
+                                    ),
+                                    label: const Text('All Credit Accounts'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Divider(height: 1, color: AppTheme.borderSubtle),
+                            Expanded(
+                              child: _buildLedgerDetailPane(selected, entries),
+                            ),
+                          ],
+                        );
+                      }
+                      return _buildAccountsListPane(
+                        accounts,
+                        selected,
+                        openDetailOnTap: true,
+                      );
+                    }
+
                     final listPaneWidth =
                         constraints.maxWidth < 860 ? 250.0 : 340.0;
                     return Row(
@@ -373,6 +415,26 @@ class _KhataScreenState extends State<KhataScreen> {
                   onClear: () => widget.controller.setKhataSearchQuery(''),
                 ),
               ),
+              OutlinedButton.icon(
+                onPressed: widget.controller.allKhataAccounts.isEmpty
+                    ? null
+                    : () async {
+                        final messenger = ScaffoldMessenger.of(context);
+                        final path = await CsvExportService.exportCreditLedger(
+                          widget.controller.allKhataAccounts,
+                        );
+                        if (path != null && mounted) {
+                          messenger.showSnackBar(
+                            SnackBar(
+                              content: Text('Credit Ledger exported to: $path'),
+                              backgroundColor: AppTheme.primary,
+                            ),
+                          );
+                        }
+                      },
+                icon: const Icon(Icons.download_rounded, size: 17),
+                label: const Text('Export CSV'),
+              ),
               Tooltip(
                 message: 'New Credit Account (Ctrl+N)',
                 child: FilledButton.icon(
@@ -438,8 +500,9 @@ class _KhataScreenState extends State<KhataScreen> {
 
   Widget _buildAccountsListPane(
     List<KhataAccount> accounts,
-    KhataAccount? selected,
-  ) {
+    KhataAccount? selected, {
+    bool openDetailOnTap = false,
+  }) {
     if (accounts.isEmpty) {
       return const Center(
         child: Padding(
@@ -467,7 +530,12 @@ class _KhataScreenState extends State<KhataScreen> {
             color: isSelected ? AppTheme.primaryLight : Colors.white,
             borderRadius: BorderRadius.circular(12),
             child: InkWell(
-              onTap: () => widget.controller.selectKhataAccount(acc.id),
+              onTap: () {
+                widget.controller.selectKhataAccount(acc.id);
+                if (openDetailOnTap) {
+                  setState(() => _narrowShowDetail = true);
+                }
+              },
               borderRadius: BorderRadius.circular(12),
               child: Container(
                 padding: const EdgeInsets.all(12),

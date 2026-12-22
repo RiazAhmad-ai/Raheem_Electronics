@@ -3,8 +3,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/formatters.dart';
 import '../../domain/models/audit_log_entry.dart';
+import '../../domain/models/product.dart';
 import '../../domain/models/sale_receipt.dart';
 import '../../domain/models/shop_expense.dart';
+import '../../domain/models/stock_purchase.dart';
+import '../../services/csv_export_service.dart';
 import '../../state/shop_controller.dart';
 import '../theme/app_theme.dart';
 import '../widgets/security_pin_dialog.dart';
@@ -331,6 +334,31 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                         );
                       },
                     ),
+                    const SizedBox(height: 22),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final isWide = constraints.maxWidth >= 820;
+                        final topSellersCard = _buildTopSellersCard(receipts);
+                        final restockCard = _buildRestockListCard(products);
+                        if (isWide) {
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: topSellersCard),
+                              const SizedBox(width: 16),
+                              Expanded(child: restockCard),
+                            ],
+                          );
+                        }
+                        return Column(
+                          children: [
+                            topSellersCard,
+                            const SizedBox(height: 14),
+                            restockCard,
+                          ],
+                        );
+                      },
+                    ),
                   ],
                 ),
               ),
@@ -345,6 +373,254 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
           },
         ),
       ],
+    );
+  }
+
+  Widget _buildTopSellersCard(List<SaleReceipt> receipts) {
+    final byProduct = <String, ({int qty, double revenue})>{};
+    for (final r in receipts) {
+      for (final line in r.items) {
+        final netQty = line.netSoldQuantity;
+        if (netQty <= 0) continue;
+        final prev = byProduct[line.productName] ?? (qty: 0, revenue: 0.0);
+        byProduct[line.productName] = (
+          qty: prev.qty + netQty,
+          revenue: prev.revenue + (line.unitPrice * netQty),
+        );
+      }
+    }
+    final ranked = byProduct.entries.toList()
+      ..sort((a, b) => b.value.qty.compareTo(a.value.qty));
+    final top = ranked.take(10).toList();
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.emoji_events_outlined,
+                    size: 19, color: AppTheme.warning),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Top-Selling Products',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: AppTheme.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            if (top.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 20),
+                child: Text(
+                  'No sales data yet to rank top products.',
+                  style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
+                ),
+              )
+            else
+              for (int i = 0; i < top.length; i++) ...[
+                if (i > 0) const Divider(height: 12),
+                Row(
+                  children: [
+                    Container(
+                      width: 24,
+                      height: 24,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: i < 3
+                            ? AppTheme.primaryLight
+                            : const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        '${i + 1}',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          color: i < 3
+                              ? AppTheme.primary
+                              : AppTheme.textSecondary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        top[i].key,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '${top[i].value.qty} sold',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      formatCurrency(top[i].value.revenue),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: AppTheme.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRestockListCard(List<Product> products) {
+    final lowItems = products.where((p) => p.quantity <= 5).toList()
+      ..sort((a, b) => a.quantity.compareTo(b.quantity));
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.warning_amber_rounded,
+                  size: 19,
+                  color: AppTheme.danger,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Restock Order List (${lowItems.length})',
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: AppTheme.textPrimary,
+                    ),
+                  ),
+                ),
+                if (lowItems.isNotEmpty)
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final path =
+                          await CsvExportService.exportRestockList(lowItems);
+                      if (path != null && mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Restock list exported to: $path'),
+                            backgroundColor: AppTheme.primary,
+                          ),
+                        );
+                      }
+                    },
+                    style: OutlinedButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                    ),
+                    icon: const Icon(Icons.download_rounded, size: 15),
+                    label: const Text('Export CSV'),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            if (lowItems.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 20),
+                child: Text(
+                  'All products are well stocked (> 5 pcs).',
+                  style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
+                ),
+              )
+            else
+              for (int i = 0; i < lowItems.take(10).length; i++) ...[
+                if (i > 0) const Divider(height: 12),
+                Builder(
+                  builder: (_) {
+                    final p = lowItems[i];
+                    final isOut = p.quantity <= 0;
+                    return Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                p.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              if (p.category.isNotEmpty ||
+                                  p.priceCode.isNotEmpty)
+                                Text(
+                                  [
+                                    if (p.category.isNotEmpty) p.category,
+                                    if (p.priceCode.isNotEmpty) p.priceCode,
+                                  ].join(' • '),
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: AppTheme.textSecondary,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isOut
+                                ? AppTheme.dangerBg
+                                : const Color(0xFFFFEDD5),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            isOut ? 'OUT OF STOCK' : '${p.quantity} left',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: isOut
+                                  ? AppTheme.danger
+                                  : const Color(0xFFC2410C),
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ],
+          ],
+        ),
+      ),
     );
   }
 
@@ -645,6 +921,32 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                         ),
                       ),
                       const Spacer(),
+                      if (expenses.isNotEmpty) ...[
+                        OutlinedButton.icon(
+                          onPressed: () async {
+                            final path =
+                                await CsvExportService.exportExpenses(expenses);
+                            if (path != null && mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Expenses exported to: $path'),
+                                  backgroundColor: AppTheme.primary,
+                                ),
+                              );
+                            }
+                          },
+                          style: OutlinedButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                          ),
+                          icon: const Icon(Icons.download_rounded, size: 15),
+                          label: const Text('Export CSV'),
+                        ),
+                        const SizedBox(width: 10),
+                      ],
                       Text(
                         'Total: ${formatCurrency(allExpenses)}',
                         style: TextStyle(
@@ -735,6 +1037,111 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
               ],
             ),
           ),
+          const SizedBox(height: 20),
+          _buildStockPurchasesHistoryCard(widget.controller.allStockPurchases),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStockPurchasesHistoryCard(List<StockPurchase> purchases) {
+    final totalPurchaseCost =
+        purchases.fold(0.0, (sum, item) => sum + item.totalCost);
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppTheme.borderSubtle),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
+            child: Row(
+              children: [
+                Text(
+                  'Supplier Stock-In / Purchase History (${purchases.length})',
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.textPrimary,
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  'Total: ${formatCurrency(totalPurchaseCost)}',
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.primary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1, color: AppTheme.borderSubtle),
+          if (purchases.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(
+                child: Text(
+                  'No supplier stock-in entries yet. Use the Stock-In icon on any product in Inventory.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
+              ),
+            )
+          else
+            ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: purchases.take(25).length,
+              separatorBuilder: (_, _) =>
+                  const Divider(height: 1, color: AppTheme.borderSubtle),
+              itemBuilder: (context, index) {
+                final sp = purchases[index];
+                return ListTile(
+                  leading: const CircleAvatar(
+                    backgroundColor: AppTheme.successBg,
+                    child: Icon(
+                      Icons.move_to_inbox_rounded,
+                      size: 18,
+                      color: AppTheme.success,
+                    ),
+                  ),
+                  title: Text(
+                    '${sp.productName} (+${sp.quantity} pcs)',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                    ),
+                  ),
+                  subtitle: Text(
+                    [
+                      if (sp.supplierName.isNotEmpty) sp.supplierName,
+                      if (sp.unitCost > 0)
+                        '@ ${formatCurrency(sp.unitCost)} / unit',
+                      formatDateTime(sp.createdAt),
+                      if (sp.notes.isNotEmpty) sp.notes,
+                    ].join(' • '),
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  trailing: sp.totalCost > 0
+                      ? Text(
+                          formatCurrency(sp.totalCost),
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.textPrimary,
+                          ),
+                        )
+                      : null,
+                );
+              },
+            ),
         ],
       ),
     );
@@ -1161,32 +1568,35 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
               ),
             ],
           ),
-          SegmentedButton<_AnalyticsTab>(
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(
-                value: _AnalyticsTab.overview,
-                icon: Icon(Icons.analytics_outlined, size: 17),
-                label: Text('Overview'),
-              ),
-              ButtonSegment(
-                value: _AnalyticsTab.expenses,
-                icon: Icon(Icons.account_balance_wallet_outlined, size: 17),
-                label: Text('Profit & Expenses'),
-              ),
-              ButtonSegment(
-                value: _AnalyticsTab.closing,
-                icon: Icon(Icons.point_of_sale_rounded, size: 17),
-                label: Text('Day Closing'),
-              ),
-              ButtonSegment(
-                value: _AnalyticsTab.audit,
-                icon: Icon(Icons.verified_user_outlined, size: 17),
-                label: Text('Audit Log'),
-              ),
-            ],
-            selected: {_tab},
-            onSelectionChanged: (sel) => setState(() => _tab = sel.first),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SegmentedButton<_AnalyticsTab>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(
+                  value: _AnalyticsTab.overview,
+                  icon: Icon(Icons.analytics_outlined, size: 17),
+                  label: Text('Overview'),
+                ),
+                ButtonSegment(
+                  value: _AnalyticsTab.expenses,
+                  icon: Icon(Icons.account_balance_wallet_outlined, size: 17),
+                  label: Text('Profit & Expenses'),
+                ),
+                ButtonSegment(
+                  value: _AnalyticsTab.closing,
+                  icon: Icon(Icons.point_of_sale_rounded, size: 17),
+                  label: Text('Day Closing'),
+                ),
+                ButtonSegment(
+                  value: _AnalyticsTab.audit,
+                  icon: Icon(Icons.verified_user_outlined, size: 17),
+                  label: Text('Audit Log'),
+                ),
+              ],
+              selected: {_tab},
+              onSelectionChanged: (sel) => setState(() => _tab = sel.first),
+            ),
           ),
         ],
       ),
@@ -1848,14 +2258,22 @@ class _AnalyticsStatCard extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  Text(
-                    value,
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      color: color,
-                      letterSpacing: -0.3,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        value,
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: color,
+                          letterSpacing: -0.3,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 4),

@@ -28,6 +28,51 @@ class _ReceiptPreviewDialogState extends State<ReceiptPreviewDialog> {
   ReceiptPaperFormat _format = ReceiptPaperFormat.thermal80mm;
   bool _isBusy = false;
 
+  Future<void> _copyForWhatsApp() async {
+    final r = widget.receipt;
+    final s = widget.settings;
+    final buf = StringBuffer()
+      ..writeln('*${s.effectiveShopName}*')
+      ..writeln('Receipt: *${r.receiptNumber}*')
+      ..writeln('Date: ${formatDateTime(r.createdAt)}')
+      ..writeln('Customer: ${r.customerName}')
+      ..writeln('Type: ${r.isKhata ? 'Credit Bill' : 'Cash Bill'}')
+      ..writeln('-----------------------');
+    for (final line in r.items) {
+      final warrantyPart =
+          line.warranty.isNotEmpty ? ' (Warranty: ${line.warranty})' : '';
+      buf.writeln(
+        '• ${line.productName}$warrantyPart × ${line.quantity} = ${formatCurrency(line.lineTotal)}',
+      );
+    }
+    buf.writeln('-----------------------');
+    if (r.discount > 0) {
+      buf
+        ..writeln('Subtotal: ${formatCurrency(r.subtotal)}')
+        ..writeln('Discount: -${formatCurrency(r.discount)}');
+    }
+    buf.writeln('*Grand Total: ${formatCurrency(r.totalAmount)}*');
+    if (r.cashReceived != null) {
+      buf.writeln('Paid: ${formatCurrency(r.cashReceived!)}');
+    }
+    if (r.notes.trim().isNotEmpty) {
+      buf.writeln('Note: ${r.notes.trim()}');
+    }
+    if (s.footerNote.trim().isNotEmpty) {
+      buf.writeln('\n${s.footerNote.trim()}');
+    }
+
+    await Clipboard.setData(ClipboardData(text: buf.toString()));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Bill summary copied — ready to paste in WhatsApp!'),
+        backgroundColor: AppTheme.primary,
+        duration: Duration(seconds: 2),
+      ),
+    );
+  }
+
   Future<void> _handlePrint() async {
     setState(() => _isBusy = true);
     try {
@@ -393,6 +438,25 @@ class _ReceiptPreviewDialogState extends State<ReceiptPreviewDialog> {
                   _totalRow('Cash Paid', formatCurrency(r.cashReceived!)),
                   _totalRow('Change', formatCurrency(r.changeAmount)),
                 ],
+                if (r.notes.trim().isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppTheme.borderSubtle),
+                    ),
+                    child: Text(
+                      'Note: ${r.notes.trim()}',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: AppTheme.textSecondary,
+                        fontStyle: FontStyle.italic,
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -404,6 +468,14 @@ class _ReceiptPreviewDialogState extends State<ReceiptPreviewDialog> {
           child: TextButton(
             onPressed: _isBusy ? null : () => Navigator.of(context).pop(),
             child: const Text('Close'),
+          ),
+        ),
+        Tooltip(
+          message: 'Copy formatted bill summary for WhatsApp',
+          child: OutlinedButton.icon(
+            onPressed: _isBusy ? null : _copyForWhatsApp,
+            icon: const Icon(Icons.copy_rounded, size: 17),
+            label: const Text('Copy for WhatsApp'),
           ),
         ),
         Tooltip(

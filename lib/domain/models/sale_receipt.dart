@@ -49,6 +49,7 @@ class SaleReceipt {
     required this.items,
     this.paymentMethod = 'cash',
     this.khataAccountId,
+    this.notes = '',
   });
 
   final int id;
@@ -66,6 +67,7 @@ class SaleReceipt {
   final List<SaleReceiptLine> items;
   final String paymentMethod;
   final int? khataAccountId;
+  final String notes;
 
   bool get isKhata => paymentMethod == 'khata';
 

@@ -11,6 +11,7 @@ import '../core/formatters.dart';
 import '../domain/models/bill_settings.dart';
 import '../domain/models/khata_account.dart';
 import '../domain/models/khata_entry.dart';
+import '../domain/models/product.dart';
 import '../domain/models/sale_receipt.dart';
 
 enum ReceiptPaperFormat {
@@ -453,6 +454,17 @@ class ReceiptPdfService {
           _metaRow('Cash Paid:', formatCurrency(receipt.cashReceived!), 8),
           _metaRow('Change:', formatCurrency(receipt.changeAmount), 8),
         ],
+        if (receipt.notes.trim().isNotEmpty) ...[
+          pw.SizedBox(height: 4),
+          pw.Text(
+            'Note: ${receipt.notes.trim()}',
+            style: pw.TextStyle(
+              fontSize: 7.5,
+              fontStyle: pw.FontStyle.italic,
+              color: PdfColors.grey800,
+            ),
+          ),
+        ],
         pw.Divider(thickness: 0.6),
         pw.SizedBox(height: 4),
         if (settings.footerNote.trim().isNotEmpty)
@@ -818,6 +830,21 @@ class ReceiptPdfService {
             ),
           ),
         ),
+        if (receipt.notes.trim().isNotEmpty) ...[
+          pw.SizedBox(height: 12),
+          pw.Container(
+            padding: const pw.EdgeInsets.all(8),
+            decoration: pw.BoxDecoration(
+              color: PdfColors.grey100,
+              borderRadius: pw.BorderRadius.circular(4),
+              border: pw.Border.all(color: PdfColors.grey300),
+            ),
+            child: pw.Text(
+              'Note: ${receipt.notes.trim()}',
+              style: const pw.TextStyle(fontSize: 9.5, color: PdfColors.grey800),
+            ),
+          ),
+        ],
         pw.Spacer(),
         pw.Divider(color: PdfColors.grey300),
         if (settings.footerNote.trim().isNotEmpty)
@@ -827,6 +854,105 @@ class ReceiptPdfService {
             style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700),
           ),
       ],
+    );
+  }
+
+  static Future<Uint8List> buildBarcodeLabelPdf(
+    Product product, {
+    int copies = 1,
+    String shopName = 'Rahim Electronics',
+  }) async {
+    final doc = pw.Document(
+      title: 'Barcode Label - ${product.name}',
+      author: shopName,
+    );
+    final codeValue = product.serialNumber.trim().isNotEmpty
+        ? product.serialNumber.trim()
+        : (product.priceCode.trim().isNotEmpty
+              ? product.priceCode.trim()
+              : 'RE-${product.id ?? 0}');
+    final safeCopies = copies.clamp(1, 40);
+
+    const labelFormat = PdfPageFormat(
+      58 * PdfPageFormat.mm,
+      34 * PdfPageFormat.mm,
+      marginAll: 3 * PdfPageFormat.mm,
+    );
+
+    for (int i = 0; i < safeCopies; i++) {
+      doc.addPage(
+        pw.Page(
+          pageFormat: labelFormat,
+          build: (_) => pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.center,
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [
+              pw.Text(
+                shopName.toUpperCase(),
+                maxLines: 1,
+                style: pw.TextStyle(
+                  fontSize: 6.5,
+                  fontWeight: pw.FontWeight.bold,
+                  color: PdfColors.grey700,
+                ),
+              ),
+              pw.Text(
+                product.name,
+                maxLines: 1,
+                textAlign: pw.TextAlign.center,
+                style: pw.TextStyle(
+                  fontSize: 8,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
+              pw.BarcodeWidget(
+                barcode: pw.Barcode.code128(),
+                data: codeValue,
+                width: 46 * PdfPageFormat.mm,
+                height: 12 * PdfPageFormat.mm,
+                drawText: true,
+                textStyle: const pw.TextStyle(fontSize: 6.5),
+              ),
+              pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Text(
+                    product.priceCode.isNotEmpty
+                        ? 'Code: ${product.priceCode}'
+                        : '',
+                    style: const pw.TextStyle(fontSize: 6.5),
+                  ),
+                  pw.Text(
+                    formatCurrency(product.sellingPrice),
+                    style: pw.TextStyle(
+                      fontSize: 8.5,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return doc.save();
+  }
+
+  static Future<void> printBarcodeLabel(
+    Product product, {
+    int copies = 1,
+    String shopName = 'Rahim Electronics',
+  }) async {
+    final bytes = await buildBarcodeLabelPdf(
+      product,
+      copies: copies,
+      shopName: shopName,
+    );
+    await Printing.layoutPdf(
+      name: 'Barcode_${product.name}',
+      onLayout: (_) async => bytes,
     );
   }
 

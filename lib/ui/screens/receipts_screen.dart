@@ -4,6 +4,7 @@ import '../../core/formatters.dart';
 import '../../domain/models/customer.dart';
 import '../../domain/models/product.dart';
 import '../../domain/models/sale_receipt.dart';
+import '../../services/csv_export_service.dart';
 import '../../services/receipt_pdf_service.dart';
 import '../../state/shop_controller.dart';
 import '../shortcuts/app_shortcuts.dart';
@@ -16,6 +17,26 @@ import '../widgets/receipt_preview_dialog.dart';
 import '../widgets/return_items_dialog.dart';
 
 enum _ReceiptsSubTab { bills, customers }
+
+enum _ReceiptDateFilter {
+  all('All Dates'),
+  today('Today'),
+  week('Last 7 Days'),
+  month('This Month');
+
+  const _ReceiptDateFilter(this.label);
+  final String label;
+}
+
+enum _ReceiptTypeFilter {
+  all('All Types'),
+  cash('Cash'),
+  credit('Credit'),
+  returned('Returned');
+
+  const _ReceiptTypeFilter(this.label);
+  final String label;
+}
 
 class ReceiptsScreen extends StatefulWidget {
   const ReceiptsScreen({
@@ -33,6 +54,8 @@ class ReceiptsScreen extends StatefulWidget {
 
 class _ReceiptsScreenState extends State<ReceiptsScreen> {
   _ReceiptsSubTab _subTab = _ReceiptsSubTab.bills;
+  _ReceiptDateFilter _dateFilter = _ReceiptDateFilter.all;
+  _ReceiptTypeFilter _typeFilter = _ReceiptTypeFilter.all;
   int? _selectedCustomerId;
   late final TextEditingController _searchController;
   final FocusNode _searchFocusNode = FocusNode();
@@ -298,36 +321,123 @@ class _ReceiptsScreenState extends State<ReceiptsScreen> {
     );
   }
 
+  List<SaleReceipt> _applyReceiptFilters(List<SaleReceipt> base) {
+    final now = DateTime.now();
+    final todayStart = DateTime(now.year, now.month, now.day);
+    final weekStart = todayStart.subtract(const Duration(days: 6));
+    final monthStart = DateTime(now.year, now.month, 1);
+
+    return base.where((r) {
+      final dateOk = switch (_dateFilter) {
+        _ReceiptDateFilter.all => true,
+        _ReceiptDateFilter.today => !r.createdAt.isBefore(todayStart),
+        _ReceiptDateFilter.week => !r.createdAt.isBefore(weekStart),
+        _ReceiptDateFilter.month => !r.createdAt.isBefore(monthStart),
+      };
+      if (!dateOk) return false;
+      return switch (_typeFilter) {
+        _ReceiptTypeFilter.all => true,
+        _ReceiptTypeFilter.cash => !r.isKhata,
+        _ReceiptTypeFilter.credit => r.isKhata,
+        _ReceiptTypeFilter.returned => r.totalReturnedUnits > 0,
+      };
+    }).toList();
+  }
+
+  Future<void> _exportReceiptsCsv(List<SaleReceipt> list) async {
+    final path = await CsvExportService.exportReceipts(list);
+    if (path != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Receipts exported to: $path'),
+          backgroundColor: AppTheme.primary,
+        ),
+      );
+    }
+  }
+
   Widget _buildSummaryStrip() {
+    final filteredBills = _applyReceiptFilters(widget.controller.filteredReceipts);
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
       decoration: const BoxDecoration(
         color: Colors.white,
         border: Border(bottom: BorderSide(color: AppTheme.borderSubtle)),
       ),
       child: Wrap(
-        spacing: 24,
+        spacing: 18,
         runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        alignment: WrapAlignment.spaceBetween,
         children: [
-          _Metric(
-            icon: Icons.receipt_outlined,
-            label: 'Total Bills',
-            value: '${widget.controller.allReceipts.length}',
-            color: AppTheme.textPrimary,
+          Wrap(
+            spacing: 20,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              _Metric(
+                icon: Icons.receipt_outlined,
+                label: 'Showing Bills',
+                value:
+                    '${filteredBills.length} / ${widget.controller.allReceipts.length}',
+                color: AppTheme.textPrimary,
+              ),
+              _Metric(
+                icon: Icons.people_outline_rounded,
+                label: 'Saved Customers',
+                value: '${widget.controller.allCustomers.length}',
+                color: const Color(0xFF4338CA),
+              ),
+            ],
           ),
-          _Metric(
-            icon: Icons.people_outline_rounded,
-            label: 'Saved Customers',
-            value: '${widget.controller.allCustomers.length}',
-            color: const Color(0xFF4338CA),
-          ),
+          if (_subTab == _ReceiptsSubTab.bills)
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                for (final df in _ReceiptDateFilter.values)
+                  ChoiceChip(
+                    label: Text(df.label, style: const TextStyle(fontSize: 11.5)),
+                    selected: _dateFilter == df,
+                    selectedColor: AppTheme.primaryLight,
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (_) => setState(() => _dateFilter = df),
+                  ),
+                const SizedBox(width: 4),
+                for (final tf in _ReceiptTypeFilter.values)
+                  ChoiceChip(
+                    label: Text(tf.label, style: const TextStyle(fontSize: 11.5)),
+                    selected: _typeFilter == tf,
+                    selectedColor: const Color(0xFFFEF3C7),
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (_) => setState(() => _typeFilter = tf),
+                  ),
+                const SizedBox(width: 4),
+                OutlinedButton.icon(
+                  onPressed: filteredBills.isEmpty
+                      ? null
+                      : () => _exportReceiptsCsv(filteredBills),
+                  style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 7,
+                    ),
+                  ),
+                  icon: const Icon(Icons.download_rounded, size: 16),
+                  label: const Text('Export CSV'),
+                ),
+              ],
+            ),
         ],
       ),
     );
   }
 
-  Widget _buildReceiptsList(List<SaleReceipt> receipts) {
+  Widget _buildReceiptsList(List<SaleReceipt> rawReceipts) {
+    final receipts = _applyReceiptFilters(rawReceipts);
     if (receipts.isEmpty) {
       return const Center(
         child: Column(
@@ -362,79 +472,89 @@ class _ReceiptsScreenState extends State<ReceiptsScreen> {
         return Card(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Row(
-              children: [
-                Container(
-                  width: 46,
-                  height: 46,
-                  decoration: BoxDecoration(
-                    color: AppTheme.primaryLight,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(
-                    Icons.receipt_long_rounded,
-                    color: AppTheme.primary,
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final isCompact = constraints.maxWidth < 640;
+                final leftInfo = Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: AppTheme.primaryLight,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(
+                        Icons.receipt_long_rounded,
+                        color: AppTheme.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            r.receiptNumber,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 15,
-                              color: AppTheme.textPrimary,
-                            ),
-                          ),
-                          if (r.isKhata)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFFEF3C7),
-                                borderRadius: BorderRadius.circular(5),
-                              ),
-                              child: const Text(
-                                'KHATA',
-                                style: TextStyle(
-                                  fontSize: 10.5,
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                r.receiptNumber,
+                                style: const TextStyle(
                                   fontWeight: FontWeight.w800,
-                                  color: Color(0xFFB45309),
+                                  fontSize: 15,
+                                  color: AppTheme.textPrimary,
                                 ),
                               ),
-                            ),
+                              if (r.isKhata)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFFEF3C7),
+                                    borderRadius: BorderRadius.circular(5),
+                                  ),
+                                  child: const Text(
+                                    'CREDIT',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: Color(0xFFB45309),
+                                    ),
+                                  ),
+                                ),
+                              Text(
+                                formatDateTime(r.createdAt),
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppTheme.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
                           Text(
-                            formatDateTime(r.createdAt),
+                            '${r.customerName}${r.customerPhone.isNotEmpty ? ' • ${r.customerPhone}' : ''} • ${r.itemCount} unit(s)${r.notes.isNotEmpty ? ' • ${r.notes}' : ''}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              fontSize: 12,
+                              fontSize: 13,
                               color: AppTheme.textSecondary,
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${r.customerName}${r.customerPhone.isNotEmpty ? ' • ${r.customerPhone}' : ''} • ${r.itemCount} unit(s)',
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: AppTheme.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
+                    ),
+                  ],
+                );
+
+                final amountBlock = Column(
+                  crossAxisAlignment: isCompact
+                      ? CrossAxisAlignment.start
+                      : CrossAxisAlignment.end,
                   children: [
                     Text(
                       formatCurrency(r.totalAmount),
@@ -453,48 +573,87 @@ class _ReceiptsScreenState extends State<ReceiptsScreen> {
                         ),
                       ),
                   ],
-                ),
-                const SizedBox(width: 16),
-                if (r.hasReturnableItems) ...[
-                  OutlinedButton.icon(
-                    onPressed: () => _returnFromReceipt(r),
-                    icon: const Icon(Icons.assignment_return_rounded, size: 17),
-                    label: const Text('Return'),
-                  ),
-                  const SizedBox(width: 8),
-                ] else if (r.totalReturnedUnits > 0) ...[
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFEE2E2),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: const Text(
-                      'Returned',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFFB91C1C),
+                );
+
+                final actionButtons = Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (r.hasReturnableItems)
+                      OutlinedButton.icon(
+                        onPressed: () => _returnFromReceipt(r),
+                        icon: const Icon(
+                          Icons.assignment_return_rounded,
+                          size: 16,
+                        ),
+                        label: const Text('Return'),
+                      )
+                    else if (r.totalReturnedUnits > 0)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFEE2E2),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Text(
+                          'Returned',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFFB91C1C),
+                          ),
+                        ),
                       ),
+                    OutlinedButton.icon(
+                      onPressed: () => _openReceipt(r),
+                      icon: const Icon(Icons.visibility_outlined, size: 16),
+                      label: const Text('View'),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                ],
-                OutlinedButton.icon(
-                  onPressed: () => _openReceipt(r),
-                  icon: const Icon(Icons.visibility_outlined, size: 17),
-                  label: const Text('View'),
-                ),
-                const SizedBox(width: 8),
-                FilledButton.icon(
-                  onPressed: () => ReceiptPdfService.printReceipt(r),
-                  icon: const Icon(Icons.print_rounded, size: 17),
-                  label: const Text('Print'),
-                ),
-              ],
+                    FilledButton.icon(
+                      onPressed: () => ReceiptPdfService.printReceipt(
+                        r,
+                        settings: widget.controller.billSettings,
+                      ),
+                      icon: const Icon(Icons.print_rounded, size: 16),
+                      label: const Text('Print'),
+                    ),
+                  ],
+                );
+
+                if (isCompact) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      leftInfo,
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 8,
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          amountBlock,
+                          actionButtons,
+                        ],
+                      ),
+                    ],
+                  );
+                }
+
+                return Row(
+                  children: [
+                    Expanded(child: leftInfo),
+                    const SizedBox(width: 14),
+                    amountBlock,
+                    const SizedBox(width: 14),
+                    actionButtons,
+                  ],
+                );
+              },
             ),
           ),
         );

@@ -12,6 +12,7 @@ import '../../domain/models/khata_entry.dart';
 import '../../domain/models/product.dart';
 import '../../domain/models/sale_receipt.dart';
 import '../../domain/models/shop_expense.dart';
+import '../../domain/models/stock_purchase.dart';
 import '../../domain/repositories/inventory_repository.dart';
 import '../database/app_database.dart';
 
@@ -370,6 +371,7 @@ class SqliteInventoryRepository implements InventoryRepository {
     String customerPhone = '',
     double discount = 0,
     double? cashReceived,
+    String notes = '',
   }) async {
     if (items.isEmpty) {
       throw ArgumentError('Cart is empty.');
@@ -434,8 +436,8 @@ class SqliteInventoryRepository implements InventoryRepository {
         INSERT INTO sales (
           receipt_number, customer_id, customer_name, customer_phone,
           subtotal, discount, total_amount, cash_received, change_amount,
-          payment_method, khata_account_id, item_count, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          payment_method, khata_account_id, item_count, notes, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ''',
         [
           '',
@@ -450,6 +452,7 @@ class SqliteInventoryRepository implements InventoryRepository {
           paymentMethod,
           khataAccount?.id,
           totalItems,
+          notes.trim(),
           nowIso,
         ],
       );
@@ -592,6 +595,7 @@ class SqliteInventoryRepository implements InventoryRepository {
         items: receiptLines,
         paymentMethod: paymentMethod,
         khataAccountId: khataAccount?.id,
+        notes: notes.trim(),
       );
     } catch (_) {
       db.execute('ROLLBACK');
@@ -855,6 +859,7 @@ class SqliteInventoryRepository implements InventoryRepository {
         items: itemsBySaleId[id] ?? const [],
         paymentMethod: (row['payment_method'] as String?) ?? 'cash',
         khataAccountId: row['khata_account_id'] as int?,
+        notes: (row['notes'] as String?) ?? '',
       );
     }).toList();
   }
@@ -1318,6 +1323,7 @@ class SqliteInventoryRepository implements InventoryRepository {
       db.execute('DELETE FROM customers');
       db.execute('DELETE FROM products');
       db.execute('DELETE FROM expenses');
+      db.execute('DELETE FROM stock_purchases');
       final seqCheck = db.select(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_sequence'",
       );
@@ -1461,6 +1467,132 @@ class SqliteInventoryRepository implements InventoryRepository {
     }
     db.execute('DELETE FROM expenses WHERE id = ?', [id]);
   }
+
+  @override
+  Future<List<StockPurchase>> getAllStockPurchases() async {
+    final db = _appDatabase.db;
+    final rows = db.select('SELECT * FROM stock_purchases ORDER BY id DESC');
+    return rows
+        .map(
+          (row) => StockPurchase(
+            id: row['id'] as int,
+            productId: row['product_id'] as int?,
+            productName: row['product_name'] as String,
+            supplierName: (row['supplier_name'] as String?) ?? '',
+            quantity: row['quantity'] as int,
+            unitCost: (row['unit_cost'] as num?)?.toDouble() ?? 0.0,
+            totalCost: (row['total_cost'] as num?)?.toDouble() ?? 0.0,
+            notes: (row['notes'] as String?) ?? '',
+            createdAt:
+                DateTime.tryParse(row['created_at'] as String) ?? DateTime.now(),
+          ),
+        )
+        .toList();
+  }
+
+  @override
+  Future<StockPurchase> recordStockPurchase({
+    required Product product,
+    required int quantity,
+    required double unitCost,
+    String supplierName = '',
+    String notes = '',
+  }) async {
+    final productId = product.id;
+    if (productId == null) {
+      throw ArgumentError('Product must have an id.');
+    }
+    if (quantity <= 0) {
+      throw ArgumentError('Purchase quantity must be greater than zero.');
+    }
+
+    final db = _appDatabase.db;
+    final now = DateTime.now();
+    final nowIso = now.toIso8601String();
+    final cleanSupplier = supplierName.trim();
+    final cleanNotes = notes.trim();
+    final safeUnitCost = unitCost < 0 ? 0.0 : unitCost;
+    final totalCost = safeUnitCost * quantity;
+
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      if (safeUnitCost > 0) {
+        db.execute(
+          '''
+          UPDATE products
+          SET quantity = quantity + ?,
+              cost_price = ?,
+              updated_at = ?
+          WHERE id = ?
+          ''',
+          [quantity, safeUnitCost, nowIso, productId],
+        );
+      } else {
+        db.execute(
+          '''
+          UPDATE products
+          SET quantity = quantity + ?,
+              updated_at = ?
+          WHERE id = ?
+          ''',
+          [quantity, nowIso, productId],
+        );
+      }
+
+      db.execute(
+        '''
+        INSERT INTO stock_purchases (
+          product_id, product_name, supplier_name, quantity, unit_cost, total_cost, notes, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ''',
+        [
+          productId,
+          product.name,
+          cleanSupplier,
+          quantity,
+          safeUnitCost,
+          totalCost,
+          cleanNotes,
+          nowIso,
+        ],
+      );
+      final id = db.lastInsertRowId;
+
+      _insertAuditLog(
+        db,
+        category: 'stock',
+        action: 'STOCK_PURCHASE',
+        summary:
+            'Stock-In: +$quantity x "${product.name}"${cleanSupplier.isNotEmpty ? ' from $cleanSupplier' : ''}',
+        details: cleanNotes,
+        amount: totalCost > 0 ? totalCost : null,
+      );
+
+      db.execute('COMMIT');
+      return StockPurchase(
+        id: id,
+        productId: productId,
+        productName: product.name,
+        supplierName: cleanSupplier,
+        quantity: quantity,
+        unitCost: safeUnitCost,
+        totalCost: totalCost,
+        notes: cleanNotes,
+        createdAt: now,
+      );
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  @override
+  Future<String> backupDataToDirectory(String targetParentDir) =>
+      _appDatabase.backupDataToDirectory(targetParentDir);
+
+  @override
+  Future<void> restoreDataFromDirectory(String sourceDir) =>
+      _appDatabase.restoreDataFromDirectory(sourceDir);
 
   Product _rowToProduct(Row row) {
     return Product(

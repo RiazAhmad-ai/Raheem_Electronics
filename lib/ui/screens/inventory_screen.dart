@@ -1,14 +1,19 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/formatters.dart';
 import '../../domain/models/product.dart';
+import '../../services/csv_export_service.dart';
+import '../../services/receipt_pdf_service.dart';
 import '../../state/shop_controller.dart';
 import '../shortcuts/app_shortcuts.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_search_field.dart';
+import '../widgets/category_filter_bar.dart';
 import '../widgets/product_badges.dart';
 import '../widgets/product_form_dialog.dart';
 import '../widgets/product_image.dart';
+import '../widgets/product_sort_dropdown.dart';
 import '../widgets/security_pin_dialog.dart';
 import '../widgets/view_mode_toggle.dart';
 
@@ -59,6 +64,196 @@ class _InventoryScreenState extends State<InventoryScreen> {
       baseOffset: 0,
       extentOffset: _searchController.text.length,
     );
+  }
+
+  Future<void> _exportInventoryCsv() async {
+    final path = await CsvExportService.exportProducts(
+      widget.controller.allProducts,
+    );
+    if (path != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Inventory exported to: $path'),
+          backgroundColor: AppTheme.primary,
+        ),
+      );
+    }
+  }
+
+  Future<void> _printBarcode(Product product) async {
+    await ReceiptPdfService.printBarcodeLabel(
+      product,
+      shopName: widget.controller.billSettings.effectiveShopName,
+    );
+  }
+
+  Future<void> _openStockInDialog(Product product) async {
+    final qtyCtrl = TextEditingController(text: '10');
+    final costCtrl = TextEditingController(
+      text: product.costPrice > 0
+          ? (product.costPrice == product.costPrice.roundToDouble()
+                ? product.costPrice.toInt().toString()
+                : product.costPrice.toStringAsFixed(2))
+          : '',
+    );
+    final supplierCtrl = TextEditingController();
+    final notesCtrl = TextEditingController();
+    String? errorText;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Row(
+            children: [
+              const Icon(Icons.move_to_inbox_rounded, color: AppTheme.primary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Stock-In: ${product.name}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: SizedBox(
+            width: 400,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Current Stock: ${product.quantity} pcs',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: AppTheme.textSecondary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: qtyCtrl,
+                        autofocus: true,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        decoration: const InputDecoration(
+                          labelText: 'Quantity to Add *',
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: costCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(
+                            RegExp(r'^\d*\.?\d{0,2}'),
+                          ),
+                        ],
+                        decoration: const InputDecoration(
+                          labelText: 'Purchase Cost / Unit',
+                          prefixText: 'Rs. ',
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: supplierCtrl,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(
+                    labelText: 'Supplier / Dealer Name (Optional)',
+                    hintText: 'e.g. Hall Road Distributor',
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: notesCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Invoice / Notes (Optional)',
+                    isDense: true,
+                  ),
+                ),
+                if (errorText != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    errorText!,
+                    style: TextStyle(
+                      color: Colors.red.shade700,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton.icon(
+              onPressed: () {
+                final qty = int.tryParse(qtyCtrl.text.trim()) ?? 0;
+                if (qty <= 0) {
+                  setDialogState(
+                    () => errorText = 'Enter a valid quantity (> 0).',
+                  );
+                  return;
+                }
+                Navigator.of(ctx).pop(true);
+              },
+              icon: const Icon(Icons.check_rounded, size: 18),
+              label: const Text('Record Stock-In'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (confirmed == true) {
+      final qty = int.tryParse(qtyCtrl.text.trim()) ?? 0;
+      final cost = double.tryParse(costCtrl.text.trim()) ?? 0.0;
+      await widget.controller.recordStockPurchase(
+        product: product,
+        quantity: qty,
+        unitCost: cost,
+        supplierName: supplierCtrl.text.trim(),
+        notes: notesCtrl.text.trim(),
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Added +$qty stock to "${product.name}"${supplierCtrl.text.trim().isNotEmpty ? ' (${supplierCtrl.text.trim()})' : ''}.',
+            ),
+            backgroundColor: AppTheme.primary,
+          ),
+        );
+      }
+    }
+    qtyCtrl.dispose();
+    costCtrl.dispose();
+    supplierCtrl.dispose();
+    notesCtrl.dispose();
   }
 
   Future<void> _openAddDialog() async {
@@ -238,6 +433,21 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   onClear: () => widget.controller.setInventorySearchQuery(''),
                 ),
               ),
+              ProductSortDropdown(
+                value: widget.controller.inventorySort,
+                onSelected: widget.controller.setInventorySort,
+                tooltip: 'Sort inventory',
+              ),
+              Tooltip(
+                message: 'Export inventory to CSV (Excel)',
+                child: OutlinedButton.icon(
+                  onPressed: widget.controller.allProducts.isEmpty
+                      ? null
+                      : _exportInventoryCsv,
+                  icon: const Icon(Icons.download_rounded, size: 17),
+                  label: const Text('Export CSV'),
+                ),
+              ),
               GridListViewToggle(
                 isGrid: isGrid,
                 cardSize: widget.controller.gridCardSize,
@@ -279,49 +489,11 @@ class _InventoryScreenState extends State<InventoryScreen> {
   }
 
   Widget _buildCategoryFilterBar() {
-    final categories = widget.controller.availableCategories;
-    final selected = widget.controller.inventoryCategoryFilter;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 7),
-      decoration: const BoxDecoration(
-        color: Color(0xFFF8FAFC),
-        border: Border(bottom: BorderSide(color: AppTheme.borderSubtle)),
-      ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            const Icon(
-              Icons.category_outlined,
-              size: 15,
-              color: AppTheme.textSecondary,
-            ),
-            const SizedBox(width: 8),
-            ChoiceChip(
-              label: const Text('All Categories', style: TextStyle(fontSize: 12)),
-              selected: selected.isEmpty,
-              selectedColor: AppTheme.primaryLight,
-              visualDensity: VisualDensity.compact,
-              onSelected: (_) =>
-                  widget.controller.setInventoryCategoryFilter(''),
-            ),
-            const SizedBox(width: 6),
-            for (final cat in categories) ...[
-              ChoiceChip(
-                label: Text(cat, style: const TextStyle(fontSize: 12)),
-                selected: selected == cat,
-                selectedColor: AppTheme.primaryLight,
-                visualDensity: VisualDensity.compact,
-                onSelected: (_) => widget.controller.setInventoryCategoryFilter(
-                  selected == cat ? '' : cat,
-                ),
-              ),
-              const SizedBox(width: 6),
-            ],
-          ],
-        ),
-      ),
+    return CategoryFilterBar(
+      categories: widget.controller.availableCategories,
+      selectedCategory: widget.controller.inventoryCategoryFilter,
+      onSelectCategory: widget.controller.setInventoryCategoryFilter,
+      backgroundColor: const Color(0xFFF8FAFC),
     );
   }
 
@@ -586,19 +758,30 @@ class _InventoryScreenState extends State<InventoryScreen> {
                     color: AppTheme.textPrimary,
                   ),
                 ),
-                if (product.serialNumber.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    'SN: ${product.serialNumber}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.textSecondary,
-                    ),
-                  ),
-                ],
+                    if (product.serialNumber.isNotEmpty ||
+                        product.category.isNotEmpty ||
+                        product.warranty.isNotEmpty ||
+                        product.costPrice > 0) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        [
+                          if (product.category.isNotEmpty) product.category,
+                          if (product.costPrice > 0)
+                            'Cost: ${formatCurrency(product.costPrice)}',
+                          if (product.warranty.isNotEmpty)
+                            'Wty: ${product.warranty}',
+                          if (product.serialNumber.isNotEmpty)
+                            'SN: ${product.serialNumber}',
+                        ].join(' • '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                    ],
                 const SizedBox(height: 6),
                 Wrap(
                   spacing: 10,
@@ -669,6 +852,22 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   icon: const Icon(Icons.add, size: 14),
                 ),
                 const SizedBox(width: 8),
+                IconButton(
+                  tooltip: 'Stock-In (Supplier Purchase)',
+                  onPressed: () => _openStockInDialog(product),
+                  icon: const Icon(
+                    Icons.move_to_inbox_rounded,
+                    color: AppTheme.success,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Print Barcode / Price Sticker',
+                  onPressed: () => _printBarcode(product),
+                  icon: const Icon(
+                    Icons.qr_code_2_rounded,
+                    color: AppTheme.info,
+                  ),
+                ),
                 IconButton(
                   tooltip: 'Edit product',
                   onPressed: () => _openEditDialog(product),

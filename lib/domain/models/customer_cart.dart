@@ -17,6 +17,7 @@ class CustomerCart {
     this.items = const [],
     this.discount = 0,
     this.cashReceived,
+    this.notes = '',
   });
 
   final String sessionId;
@@ -30,6 +31,7 @@ class CustomerCart {
   final List<CartItem> items;
   final double discount;
   final double? cashReceived;
+  final String notes;
 
   String get displayName =>
       khataAccount?.displayTitle ?? customer?.name ?? label;
@@ -66,6 +68,7 @@ class CustomerCart {
     double? discount,
     double? cashReceived,
     bool clearCashReceived = false,
+    String? notes,
   }) {
     return CustomerCart(
       sessionId: sessionId ?? this.sessionId,
@@ -81,6 +84,7 @@ class CustomerCart {
       discount: discount ?? this.discount,
       cashReceived:
           clearCashReceived ? null : (cashReceived ?? this.cashReceived),
+      notes: notes ?? this.notes,
     );
   }
 }

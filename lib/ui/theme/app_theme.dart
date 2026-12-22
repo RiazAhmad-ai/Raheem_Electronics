@@ -14,6 +14,16 @@ class AppTheme {
   static const Color codeTagBorder = Color(0xFFF59E0B);
   static const Color codeTagText = Color(0xFF92400E);
 
+  // Semantic status tokens
+  static const Color success = Color(0xFF15803D);
+  static const Color successBg = Color(0xFFDCFCE7);
+  static const Color warning = Color(0xFFB45309);
+  static const Color warningBg = Color(0xFFFEF3C7);
+  static const Color danger = Color(0xFFB91C1C);
+  static const Color dangerBg = Color(0xFFFEE2E2);
+  static const Color info = Color(0xFF0369A1);
+  static const Color infoBg = Color(0xFFE0F2FE);
+
   static const String _fontFamily = 'Segoe UI';
   static const List<String> _fontFallback = [
     'Segoe UI Variable',

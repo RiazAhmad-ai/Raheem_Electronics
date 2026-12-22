@@ -124,6 +124,7 @@ class AppDatabase {
         payment_method TEXT NOT NULL DEFAULT 'cash',
         khata_account_id INTEGER,
         item_count INTEGER NOT NULL,
+        notes TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL
       );
     ''');
@@ -199,6 +200,20 @@ class AppDatabase {
         title TEXT NOT NULL,
         category TEXT NOT NULL DEFAULT 'General',
         amount REAL NOT NULL,
+        notes TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+    ''');
+
+    database.execute('''
+      CREATE TABLE IF NOT EXISTS stock_purchases (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        product_id INTEGER,
+        product_name TEXT NOT NULL,
+        supplier_name TEXT NOT NULL DEFAULT '',
+        quantity INTEGER NOT NULL,
+        unit_cost REAL NOT NULL DEFAULT 0,
+        total_cost REAL NOT NULL DEFAULT 0,
         notes TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL
       );
@@ -337,6 +352,7 @@ class AppDatabase {
       'change_amount': 'REAL NOT NULL DEFAULT 0',
       'payment_method': "TEXT NOT NULL DEFAULT 'cash'",
       'khata_account_id': 'INTEGER',
+      'notes': "TEXT NOT NULL DEFAULT ''",
     };
 
     for (final entry in migrations.entries) {
@@ -397,6 +413,70 @@ class AppDatabase {
 
     _dataDirectoryPath = normalizedNew;
     _openAndMigrate(databaseFilePath);
+  }
+
+  Future<String> backupDataToDirectory(String targetParentDir) async {
+    final now = DateTime.now();
+    String two(int n) => n.toString().padLeft(2, '0');
+    final folderName =
+        'RahimElectronics_Backup_${now.year}-${two(now.month)}-${two(now.day)}_${two(now.hour)}-${two(now.minute)}';
+    final backupDirPath = p.join(targetParentDir.trim(), folderName);
+
+    _db?.close();
+    _db = null;
+    try {
+      await _ensureDirectoriesExist(backupDirPath);
+      final srcDb = File(databaseFilePath);
+      if (await srcDb.exists()) {
+        await srcDb.copy(p.join(backupDirPath, databaseFileName));
+      }
+      final srcImages = Directory(imagesDirectoryPath);
+      if (await srcImages.exists()) {
+        final dstImages = Directory(p.join(backupDirPath, imagesFolderName));
+        await for (final entity in srcImages.list()) {
+          if (entity is File) {
+            await entity.copy(p.join(dstImages.path, p.basename(entity.path)));
+          }
+        }
+      }
+      return backupDirPath;
+    } finally {
+      _openAndMigrate(databaseFilePath);
+    }
+  }
+
+  Future<void> restoreDataFromDirectory(String sourceDir) async {
+    final cleanSrc = sourceDir.trim();
+    var srcDb = File(p.join(cleanSrc, databaseFileName));
+    if (!await srcDb.exists()) {
+      final legacyDb = File(p.join(cleanSrc, 'raheem_electronics.db'));
+      if (await legacyDb.exists()) {
+        srcDb = legacyDb;
+      } else {
+        throw StateError(
+          'No database file (rahim_electronics.db) found in the selected backup folder.',
+        );
+      }
+    }
+
+    _db?.close();
+    _db = null;
+    try {
+      await _ensureDirectoriesExist(_dataDirectoryPath);
+      await srcDb.copy(databaseFilePath);
+
+      final srcImages = Directory(p.join(cleanSrc, imagesFolderName));
+      if (await srcImages.exists()) {
+        final dstImages = Directory(imagesDirectoryPath);
+        await for (final entity in srcImages.list()) {
+          if (entity is File) {
+            await entity.copy(p.join(dstImages.path, p.basename(entity.path)));
+          }
+        }
+      }
+    } finally {
+      _openAndMigrate(databaseFilePath);
+    }
   }
 
   Future<void> dispose() async {
