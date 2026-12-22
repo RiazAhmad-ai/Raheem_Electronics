@@ -1,5 +1,5 @@
 {
-  "version": "0.3.0",
+  "version": "0.4.0",
   "downloadUrl": "https://github.com/RiazAhmad-ai/Raheem_Electronics/releases/latest/download/Raheem_Electronics_Setup.exe",
-  "notes": "Rahim Electronics v0.3.0: Real-time Custom Bill Items (with full product form & optional Save to Inventory), Cart Total Items & Units summary, Quick Cash tender buttons, Underpaid Cash guard, Custom Price strikethrough, accurate Day Closing expected cash with expenses, and 100% consistent English UI."
+  "notes": "Rahim Electronics v0.4.0: Cost Price & Profit Tracking, Categories & Warranty on receipts, Daily Shop Expenses, Stock-In Supplier Purchases, Barcode Label printing, CSV Export & 1-click USB Backup/Restore, WhatsApp receipt copy, Direct quantity typing + +/- stepper on Home cards, Color-coded Sort dropdown, Responsive layout & compact sidebar, and Windows SSL auto-updater fix."
 }
